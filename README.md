@@ -62,6 +62,7 @@ Each business writes its own chain in a settings file. There can be any number o
 ```
 
 - `seconds`: how long this step has before the next one is asked too.
+- `waitSeconds` (at the top of the file): how long everyone keeps ringing in total before the customer is told that nobody answered. The demo uses 180, which is 3 minutes.
 - `mustAgree`: people here are only asked after they agree to be on call.
 - `categories`: topics this person covers. Leave it out for all topics.
 

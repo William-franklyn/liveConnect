@@ -14,10 +14,12 @@ const REPLACED = 4001; // opened somewhere else
 const DENIED = 4003; // bad key or token
 
 export class Hub {
-  constructor(desk, { iceServers = [], tickMs = 1000, customerGraceMs = 45000, staffGraceMs = 30000, returnMs = 8000, notify = {}, pusher = null, ringMs = 4000, testMs = 5000, linkBase = () => '' } = {}) {
+  constructor(desk, { iceServers = [], tickMs = 1000, customerGraceMs = 45000, waitGraceMs = 180000, staffGraceMs = 30000, returnMs = 8000, notify = {}, pusher = null, ringMs = 4000, testMs = 5000, linkBase = () => '' } = {}) {
     this.desk = desk;
     this.iceServers = iceServers;
-    this.customerGraceMs = customerGraceMs;
+    this.customerGraceMs = customerGraceMs; // during a call
+    this.waitGraceMs = waitGraceMs; // while waiting: phones cut the connection when you switch to another app
+    this.closing = new Set(); // customers who closed the page, not just left it for a moment
     this.staffGraceMs = staffGraceMs;
     this.inviteGraceMs = Math.min(staffGraceMs, 10000);
     this.customers = new Map(); // request id -> socket
@@ -104,6 +106,7 @@ export class Hub {
       if (map === this.staff) this.lastDrop = Date.now();
       this.desk.route();
     });
+    if (map === this.customers) this.closing.delete(id); // a refresh: they are back
     this.desk.route(); // someone new may change who is reachable; also pushes state
     // After a refresh, or for the person who takes over: the chat so far.
     const req = map === this.customers ? this.desk.request(id) : map === this.staff ? this.desk.assignment(id) : null;
@@ -113,7 +116,8 @@ export class Hub {
   // ---------------- messages ----------------
   fromCustomer(id, msg) {
     const req = this.desk.request(id);
-    if (msg.type === 'leave') this.desk.finish(id, { by: 'customer' });
+    if (msg.type === 'closing') this.closing.add(id);
+    else if (msg.type === 'leave') this.desk.finish(id, { by: 'customer' });
     else if (msg.type === 'retry') this.desk.retry(id);
     else if (inSession(req)) {
       if (msg.type === 'ready') this.desk.activate(id);
@@ -319,7 +323,7 @@ export class Hub {
     let waiting = false;
     const open = this.desk.openRequests();
     for (const r of open) {
-      if (gone(`c:${r.id}`, this.customers.has(r.id), this.customerGraceMs)) this.desk.finish(r.id, { by: 'customer disconnected', now });
+      if (gone(`c:${r.id}`, this.customers.has(r.id), this.closing.has(r.id) ? Math.min(10000, this.customerGraceMs) : inSession(r) ? this.customerGraceMs : this.waitGraceMs)) this.desk.finish(r.id, { by: 'customer disconnected', now });
       else if (inSession(r) && gone(`s:${r.id}`, this.staff.has(r.assigned_to), this.staffGraceMs)) this.desk.release(r.id, now);
       else if (r.state === 'routing') waiting = true;
     }
@@ -336,6 +340,7 @@ export class Hub {
         if (now - since >= this.inviteGraceMs) { this.missing.delete(`e:${e.id}`); this.desk.untake(e.id, now); }
       } else this.missing.delete(`e:${e.id}`);
     }
+    for (const id of this.closing) if (!open.some((r) => r.id === id)) this.closing.delete(id);
     for (const id of this.history.keys()) if (!open.some((r) => r.id === id)) this.history.delete(id);
     if (waiting) this.desk.route(now);
     if (waiting || this.rung.size) this.ring(now);

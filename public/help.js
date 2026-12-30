@@ -135,6 +135,16 @@ function over(text) {
   show('done');
 }
 
+// Phones cut the connection when you switch to another app, so being away for a
+// moment must not cancel the request. Closing the page tells the server at once.
+let hiddenAt = 0;
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) hiddenAt = Date.now();
+  else if (link && Date.now() - hiddenAt > 3000) link.refresh();
+});
+addEventListener('pagehide', () => link?.send({ type: 'closing' }));
+addEventListener('pageshow', (e) => { if (e.persisted) link?.refresh(); });
+
 $('leave').onclick = () => { link?.send({ type: 'leave' }); over('Your request was cancelled'); };
 $('btn-end').onclick = () => $('end-dialog').showModal();
 $('end').onclick = () => link?.send({ type: 'leave' });

@@ -31,7 +31,16 @@ export class Desk {
   }
 
   get last() { return this.org.steps.length - 1; }
-  deadline(step, now) { return now + this.org.steps[step].seconds * 1000; }
+  // When a step's time is up. The last step also keeps going until the customer
+  // has waited "waitSeconds" in total, because empty steps before it were skipped.
+  deadline(step, now, start = now) {
+    const own = now + this.org.steps[step].seconds * 1000;
+    return step === this.last ? Math.max(own, start + (this.org.waitSeconds || 0) * 1000) : own;
+  }
+  // When the customer began this wait: the request, or the last time it started over.
+  waitingSince(id) {
+    return this.db.prepare("SELECT MAX(at) at FROM events WHERE request_id = ? AND type IN ('request.created','request.retried','request.released')").get(id).at;
+  }
 
   // ---------------- reading ----------------
   request(id) {
@@ -362,7 +371,7 @@ export class Desk {
       let why;
       while (req.step < this.last && (why = this.whyMoveOn(req, now))) {
         // "AND step = ?" makes this safe to repeat: a second run changes nothing.
-        this.db.prepare('UPDATE requests SET step = ?, step_deadline = ? WHERE id = ? AND step = ?').run(req.step + 1, this.deadline(req.step + 1, now), req.id, req.step);
+        this.db.prepare('UPDATE requests SET step = ?, step_deadline = ? WHERE id = ? AND step = ?').run(req.step + 1, this.deadline(req.step + 1, now, this.waitingSince(req.id) ?? now), req.id, req.step);
         this.log('step.missed', { requestId: req.id, detail: `${req.step}:${why}`, now });
         req = this.request(req.id);
       }

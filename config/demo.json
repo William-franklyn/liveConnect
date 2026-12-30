@@ -2,6 +2,7 @@
   "id": "demo",
   "name": "liveConnect",
   "slowSeconds": 40,
+  "waitSeconds": 180,
   "referenceLabel": "Order number (do not share your account number)",
   "demo": {
     "title": "Your company website",

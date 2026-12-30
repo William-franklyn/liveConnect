@@ -19,7 +19,7 @@ import { createNotifier, emailText, slackMessage } from '../server/notify.js';
 const load = (name) => JSON.parse(fs.readFileSync(new URL(`../config/${name}.json`, import.meta.url)));
 const hotel = load('hotel');
 // A small two-step chain keeps most tests short.
-const org = { ...hotel, steps: [
+const org = { ...hotel, waitSeconds: 0, steps: [
   { name: 'Main', seconds: 30, people: [{ id: 'desk1', name: 'Front Desk 1' }, { id: 'desk2', name: 'Front Desk 2' }] },
   { name: 'Backup', seconds: 60, mustAgree: true, people: [{ id: 'backup1', name: 'Backup 1' }] },
 ] };
@@ -224,7 +224,7 @@ test('a fake Cloudflare header is ignored unless it came through the tunnel', ()
 
 // ---------------- the running server, over real sockets ----------------
 async function start(t, opts = {}) {
-  const app = createApp({ pusher: opts.pusher, notify: opts.notify, org: { ...org, ...opts.org }, dbFile: ':memory:', timing: { tickMs: 20, customerGraceMs: 150, staffGraceMs: 150, returnMs: 0, ...opts.timing } });
+  const app = createApp({ pusher: opts.pusher, notify: opts.notify, org: { ...org, ...opts.org }, dbFile: ':memory:', timing: { tickMs: 20, customerGraceMs: 150, waitGraceMs: 150, staffGraceMs: 150, returnMs: 0, ...opts.timing } });
   await once(app.server.listen(0), 'listening');
   t.after(() => app.close());
   const base = `localhost:${app.server.address().port}`;
@@ -680,4 +680,40 @@ test('activity: needs the PIN and never opens from a public address', async (t) 
   assert.equal((await go('0000')).status, 200);
   assert.equal((await go('1111')).status, 403);
   assert.equal((await go('0000', { 'x-forwarded-for': '1.2.3.4' })).status, 403);
+});
+
+test('waiting: a customer is not turned away before the full wait, even when steps are empty', () => {
+  const demo = load('demo');
+  assert.equal(demo.waitSeconds, 180);
+  const { desk } = chain(demo, ['support2']);
+  const t = Date.now();
+  const { id } = desk.create({ category: 'account' }, t);
+  for (let s = 1; s < 180; s++) {
+    desk.route(t + s * 1000);
+    assert.equal(desk.request(id).state, 'routing', `gave up after ${s} s`);
+  }
+  assert.equal(desk.offersFor('support2').length, 1, 'still ringing for the one person there');
+  desk.route(t + 180_000);
+  assert.equal(desk.request(id).state, 'unavailable');
+  desk.retry(id, t + 200_000);
+  desk.route(t + 230_000);
+  desk.route(t + 370_000);
+  assert.equal(desk.request(id).state, 'routing', 'Keep trying starts a full new wait');
+  assert.equal(desk.accept(id, 'support2', t + 379_000), true);
+});
+
+test('waiting: switching apps keeps the request, closing the page ends it soon', async (t) => {
+  const { app, socket, customer, staff } = await start(t, { timing: { waitGraceMs: 5000, customerGraceMs: 100 } });
+  await staff('desk1');
+  const c = await customer();
+  c.terminate();
+  await wait(300);
+  assert.equal(app.desk.request(c.id).state, 'routing', 'only away for a moment');
+  const d = await customer();
+  d.tell({ type: 'closing' });
+  await wait(30);
+  d.terminate();
+  await wait(300);
+  assert.equal(app.desk.request(d.id).state, 'cancelled');
+  assert.ok(socket);
 });

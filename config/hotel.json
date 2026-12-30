@@ -1,6 +1,7 @@
 {
   "id": "demo-hotel",
   "name": "liveConnect",
+  "waitSeconds": 180,
   "referenceLabel": "Booking reference",
   "demo": {
     "title": "Welcome to Demo Hotel",
