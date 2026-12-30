@@ -67,7 +67,7 @@ legend { padding: 0; margin-bottom: 10px; }
 #categories label:hover span { border-color: var(--slate); }
 #categories input:checked + span { background: var(--shallow); border-color: var(--reef); box-shadow: inset 0 0 0 1px var(--reef); }
 #categories input:focus-visible + span { outline: 3px solid #8a8a8a; outline-offset: 2px; }
-.pair { display: grid; gap: 20px; }
+.pair { display: grid; gap: 20px; align-items: end; }
 @media (min-width: 560px) { .pair, #categories { grid-template-columns: 1fr 1fr; } #categories label:last-child:nth-child(odd) { grid-column: span 2; } }
 @media (min-width: 900px) {
   .guest #ask { grid-template-columns: 5fr 6fr; gap: 72px; margin-top: 7vh; }
