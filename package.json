@@ -1,49 +1,20 @@
 {
-  "name": "hotspot-hangout",
-  "version": "0.1.0",
-  "description": "Offline LAN screen broadcaster built to demonstrate core networking concepts: TCP vs UDP, subnets, broadcast discovery, NAT, RTT and backpressure.",
+  "name": "liveconnect",
+  "version": "0.2.0",
+  "description": "Connects a customer to a real person, and escalates to opted-in backup staff when the main team does not answer.",
   "type": "module",
-  "main": "desktop/main.cjs",
+  "private": true,
   "scripts": {
     "start": "node server/index.js",
-    "discover": "node tools/discover.js",
-    "probe": "node tools/probe.js",
-    "test": "node tools/selftest.js",
-    "desktop": "electron .",
-    "dist": "electron-builder --win nsis",
-    "pack": "electron-builder --dir"
+    "report": "node server/report.js",
+    "test": "node --test test/*.test.js"
   },
-  "author": "William Mahunda and Mike Maeda",
+  "author": "William Mahunda",
   "license": "MIT",
-  "engines": {
-    "node": ">=18"
-  },
+  "engines": { "node": ">=22.13" },
   "dependencies": {
     "qrcode": "^1.5.4",
     "selfsigned": "^2.4.1",
     "ws": "^8.18.0"
-  },
-  "devDependencies": {
-    "electron": "^33.2.0",
-    "electron-builder": "^25.1.8"
-  },
-  "build": {
-    "appId": "com.williammahunda.hotspothangout",
-    "productName": "Hotspot Hangout",
-    "asar": false,
-    "files": [
-      "desktop/",
-      "server/",
-      "public/",
-      "package.json"
-    ],
-    "win": {
-      "target": "nsis"
-    },
-    "nsis": {
-      "oneClick": false,
-      "perMachine": false,
-      "allowToChangeInstallationDirectory": true
-    }
   }
 }

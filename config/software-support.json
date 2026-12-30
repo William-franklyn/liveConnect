@@ -1,0 +1,20 @@
+{
+  "id": "demo-software",
+  "name": "Demo Software",
+  "referenceLabel": "Support case number",
+  "demo": { "title": "Demo Software help center", "text": "This page stands in for a software company's help center. The button in the corner is the part a real company would add." },
+  "primarySeconds": 30,
+  "backupSeconds": 60,
+  "categories": {
+    "error": "I am seeing an error",
+    "setup": "Setup or configuration",
+    "integration": "An integration is failing",
+    "account": "Account settings",
+    "other": "Something else"
+  },
+  "staff": [
+    { "id": "support1", "name": "Support 1", "role": "primary", "categories": [] },
+    { "id": "integrations1", "name": "Integrations 1", "role": "primary", "categories": ["integration", "error"] },
+    { "id": "backup1", "name": "Backup 1", "role": "backup", "categories": [] }
+  ]
+}

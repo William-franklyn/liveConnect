@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Talk to a human</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<main class="narrow">
+  <h1 id="heading">Talk to a human</h1>
+  <p id="availability" class="availability" hidden></p>
+  <p id="link-lost" class="warn" hidden>Your connection dropped. Reconnecting.</p>
+
+  <form id="ask" hidden>
+    <label>What do you need help with?<select id="category" required></select></label>
+    <label>Tell us briefly <span class="soft">(optional)</span><textarea id="description" maxlength="500" rows="3"></textarea></label>
+    <label>Your name <span class="soft">(optional)</span><input id="name" maxlength="40" autocomplete="name"></label>
+    <label><span id="ref-label"></span> <span class="soft">(optional)</span><input id="booking" maxlength="40" autocomplete="off"></label>
+    <p class="soft">Never share passwords, card numbers or payment codes here. Calls and chat are not recorded.</p>
+    <p id="ask-error" class="warn" role="alert"></p>
+    <button class="primary">Find me a person</button>
+  </form>
+
+  <section id="wait" hidden>
+    <p id="wait-text" class="big" role="status"></p>
+    <p id="wait-more"></p>
+    <button id="retry" class="primary" hidden>Keep trying</button>
+    <button id="leave">Cancel</button>
+  </section>
+
+  <section id="call" hidden>
+    <div class="call-head"><strong id="peer"></strong> <span id="call-status" role="status"></span> <span id="remote-mic"></span></div>
+    <p id="sharing" class="sharing" hidden>You are sharing your screen. Close anything private.</p>
+    <div class="videos">
+      <video id="remote-screen" autoplay playsinline muted hidden></video>
+      <video id="remote-cam" autoplay playsinline muted hidden></video>
+      <video id="local-cam" autoplay playsinline muted hidden></video>
+    </div>
+    <audio id="remote-audio" autoplay></audio>
+    <button id="btn-unmute" class="primary" hidden>Tap to hear them</button>
+    <div class="controls">
+      <button id="btn-mic">Turn on mic</button>
+      <button id="btn-cam">Turn on camera</button>
+      <button id="btn-screen">Share screen</button>
+    </div>
+    <div id="chat-log" aria-live="polite"></div>
+    <form id="chat-form"><input id="chat-input" maxlength="1000" autocomplete="off" aria-label="Message" placeholder="Write a message"><button>Send</button></form>
+    <button id="end" class="danger">End session</button>
+  </section>
+
+  <section id="done" hidden>
+    <p id="done-text" class="big"></p>
+    <button id="again" class="primary">Ask for help again</button>
+  </section>
+</main>
+<script src="/help.js" type="module"></script>
+</body>
+</html>

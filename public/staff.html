@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Staff dashboard</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<main class="wide">
+  <section id="signin" hidden>
+    <h1>Staff sign in</h1>
+    <p id="signin-text">Open your personal sign-in link, or paste your key here.</p>
+    <form id="signin-form"><input id="key" type="password" autocomplete="off" aria-label="Your key"><button class="primary">Sign in</button></form>
+  </section>
+
+  <div id="board" hidden>
+    <header>
+      <div><h1 id="me"></h1><p id="my-state" class="soft"></p></div>
+      <button id="toggle-status"></button>
+    </header>
+    <p id="link-lost" class="warn" hidden>Connection lost. You will not receive requests until it is back.</p>
+    <div id="opt-in" class="note" hidden>
+      <p><strong>Backup staff:</strong> you are only asked when the main team does not answer. You can decline any request, and leave the backup list at any time. Customers see your display name, never your phone number.</p>
+      <button id="toggle-opt-in"></button>
+    </div>
+    <section id="offers-box"><h2>People waiting</h2><div id="offers"></div></section>
+    <div id="request" class="note" hidden>
+      <p id="request-what"></p><p id="request-text"></p><p id="request-ref" class="soft"></p>
+    </div>
+    <section id="call" hidden>
+    <div class="call-head"><strong id="peer"></strong> <span id="call-status" role="status"></span> <span id="remote-mic"></span></div>
+    <p id="sharing" class="sharing" hidden>You are sharing your screen. Close anything private.</p>
+    <div class="videos">
+      <video id="remote-screen" autoplay playsinline muted hidden></video>
+      <video id="remote-cam" autoplay playsinline muted hidden></video>
+      <video id="local-cam" autoplay playsinline muted hidden></video>
+    </div>
+    <audio id="remote-audio" autoplay></audio>
+    <button id="btn-unmute" class="primary" hidden>Tap to hear them</button>
+    <div class="controls">
+      <button id="btn-mic">Turn on mic</button>
+      <button id="btn-cam">Turn on camera</button>
+      <button id="btn-screen">Share screen</button>
+    </div>
+    <div id="chat-log" aria-live="polite"></div>
+    <form id="chat-form"><input id="chat-input" maxlength="1000" autocomplete="off" aria-label="Message" placeholder="Write a message"><button>Send</button></form>
+    <div class="controls"><button id="end-yes" class="primary">End: resolved</button><button id="end-no" class="danger">End: not resolved</button></div>
+  </section>
+  </div>
+</main>
+<script src="/staff.js" type="module"></script>
+</body>
+</html>

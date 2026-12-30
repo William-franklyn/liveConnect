@@ -1,8 +1,8 @@
 // tls.js
-// Makes a self-signed certificate so viewers can open an HTTPS (secure) link.
+// Makes a self-signed certificate so phones on the same Wi-Fi can open a secure link.
 //
 // Why: browsers only let a page use the microphone on a "secure context",
-// which means HTTPS or localhost. Viewers reach us by IP over plain HTTP, so
+// which means HTTPS or localhost. People on the same Wi-Fi reach us by IP over plain HTTP, so
 // without this their mic is blocked. There is no internet here, so we can't
 // get a certificate from a real authority (like Let's Encrypt). Instead we
 // sign our own. The browser shows a "not private" warning once, because no
@@ -18,7 +18,7 @@ const CERT_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '
 const CERT_FILE = path.join(CERT_DIR, 'cert.json');
 
 // Returns { key, cert, fingerprint }. Reuses the saved certificate if it still
-// covers every current IP, so viewers don't see a new warning every start.
+// covers every current IP, so people don't see a new warning every start.
 export function getCertificate() {
   const ips = ['127.0.0.1', ...listInterfaces().map((i) => i.ip)].sort();
   try {
@@ -26,7 +26,7 @@ export function getCertificate() {
     if (ips.every((ip) => saved.ips.includes(ip))) return saved;
   } catch {}
 
-  const pems = selfsigned.generate([{ name: 'commonName', value: 'Hotspot Hangout' }], {
+  const pems = selfsigned.generate([{ name: 'commonName', value: 'liveConnect' }], {
     days: 3650,
     keySize: 2048,
     algorithm: 'sha256',

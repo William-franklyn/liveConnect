@@ -1,0 +1,20 @@
+{
+  "id": "demo-hotel",
+  "name": "Demo Hotel",
+  "referenceLabel": "Booking reference",
+  "demo": { "title": "Welcome to Demo Hotel", "text": "This page stands in for a hotel website. The button in the corner is the part a real hotel would add." },
+  "primarySeconds": 30,
+  "backupSeconds": 60,
+  "categories": {
+    "transport": "Airport transfer or directions",
+    "checkin": "Check-in or check-out",
+    "room": "A problem with my room",
+    "prebooking": "A question before I book",
+    "other": "Something else"
+  },
+  "staff": [
+    { "id": "desk1", "name": "Front Desk 1", "role": "primary", "categories": [] },
+    { "id": "desk2", "name": "Front Desk 2", "role": "primary", "categories": [] },
+    { "id": "backup1", "name": "Backup 1", "role": "backup", "categories": [] }
+  ]
+}

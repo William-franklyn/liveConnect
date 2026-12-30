@@ -1,0 +1,145 @@
+// staff.js : the dashboard for front desk and backup staff.
+import { Call, connect } from '/call.js';
+
+const $ = (id) => document.getElementById(id);
+let link = null;
+let state = null;
+let sessionId = null;
+let known = new Set(); // offers we already alerted about
+let receivedAt = 0;
+const call = new Call({ isStaff: true, send: (m) => link?.send(m) });
+
+// The key arrives after the # in the link. Browsers never send that part to a
+// server. We move it into this tab's storage and wipe it from the address bar.
+const fromLink = new URLSearchParams(location.hash.slice(1)).get('key');
+if (fromLink) {
+  sessionStorage.setItem('staffKey', fromLink);
+  history.replaceState(null, '', location.pathname);
+}
+const key = sessionStorage.getItem('staffKey');
+if (key) signIn(key);
+else $('signin').hidden = false;
+
+$('signin-form').onsubmit = (e) => {
+  e.preventDefault();
+  sessionStorage.setItem('staffKey', $('key').value.trim());
+  signIn($('key').value.trim());
+};
+
+function signIn(staffKey) {
+  $('signin').hidden = true;
+  link = connect({ staffKey }, {
+    onRelink: () => call.relinked(),
+    onLink: (up) => ($('link-lost').hidden = up),
+    onDenied: (code) => {
+      call.stop();
+      $('board').hidden = true;
+      $('signin').hidden = false;
+      $('signin-text').textContent = code === 4001 ? 'Your dashboard was opened in another tab.' : 'That key was not recognised. Ask your manager for a new link.';
+      if (code === 4003) sessionStorage.removeItem('staffKey');
+    },
+    onMessage: (m) => {
+      if (m.type === 'state') return update(m);
+      if (m.type === 'notice' && !sessionId) $('my-state').textContent = m.text;
+      else call.handle(m);
+    },
+  });
+}
+
+function update(s) {
+  state = s;
+  receivedAt = Date.now();
+  const { me, session } = s;
+  $('board').hidden = false;
+  $('me').textContent = me.name;
+  const on = me.status === 'available';
+  const ready = on && (me.role === 'primary' || me.optedIn);
+  $('my-state').textContent = session ? 'You are helping someone, so new requests go to others.'
+    : ready ? 'You are available. Requests will appear here.'
+    : on ? 'Join the backup list below to receive requests.' : 'You are away. You will not receive requests.';
+  $('toggle-status').textContent = on ? 'Set me as away' : "I'm available";
+  $('toggle-status').className = on ? '' : 'primary';
+  $('opt-in').hidden = me.role !== 'backup' || !!session;
+  $('toggle-opt-in').textContent = me.optedIn ? 'Leave the backup list' : 'I agree, add me to the backup list';
+
+  $('offers-box').hidden = !!session;
+  drawOffers();
+  const fresh = s.offers.filter((o) => !known.has(o.id));
+  known = new Set(s.offers.map((o) => o.id));
+  if (fresh.length) alertStaff(fresh[0].category);
+  document.title = s.offers.length ? `(${s.offers.length}) Someone needs help` : 'Staff dashboard';
+
+  $('request').hidden = $('call').hidden = !session;
+  if (session) {
+    $('request-what').textContent = session.category;
+    $('request-text').textContent = session.description || 'No description given.';
+    $('request-ref').textContent = session.bookingRef ? `Reference given: ${session.bookingRef}. Not verified, so check it before sharing private details.` : 'No reference given. Identity not verified.';
+    $('peer').textContent = session.customerOnline ? session.customer : `${session.customer} is reconnecting`;
+    if (sessionId && sessionId !== session.id) call.stop();
+    call.start(s.iceServers);
+    sessionId = session.id;
+  } else if (sessionId) {
+    call.stop();
+    sessionId = null;
+  }
+}
+
+function drawOffers() {
+  if (!state) return;
+  const box = $('offers');
+  if (!state.offers.length) return box.replaceChildren(el('p', 'Nobody is waiting.', 'soft'));
+  // Keep existing cards so a button never disappears under someone's finger.
+  const cards = new Map([...box.querySelectorAll('.offer')].map((c) => [c.dataset.id, c]));
+  box.replaceChildren(...state.offers.map((o) => {
+    let card = cards.get(o.id);
+    if (!card) {
+      card = el('div', '', 'offer');
+      card.dataset.id = o.id;
+      const accept = el('button', 'Accept', 'primary');
+      accept.onclick = () => link.send({ type: 'accept', id: o.id });
+      const decline = el('button', 'Decline');
+      decline.onclick = () => link.send({ type: 'decline', id: o.id });
+      const info = el('div');
+      info.append(el('strong', o.category), el('span', '', 'waited'));
+      card.append(info, accept, decline);
+    }
+    const secs = Math.round((o.waitedMs + Date.now() - receivedAt) / 1000);
+    card.querySelector('.waited').textContent = `Waiting ${secs} s${o.tier === 'backup' ? ', main team did not answer' : ''}`;
+    return card;
+  }));
+}
+setInterval(() => { if (state?.offers.length) drawOffers(); }, 1000);
+
+function el(tag, text = '', cls = '') {
+  const n = document.createElement(tag);
+  n.textContent = text;
+  n.className = cls;
+  return n;
+}
+
+let audio;
+function alertStaff(category) {
+  if (audio) {
+    const osc = audio.createOscillator();
+    const gain = audio.createGain();
+    gain.gain.setValueAtTime(0.15, audio.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, audio.currentTime + 0.7);
+    osc.frequency.value = 740;
+    osc.connect(gain).connect(audio.destination);
+    osc.start();
+    osc.stop(audio.currentTime + 0.7);
+  }
+  // Only the category: notifications can show on a locked screen.
+  try {
+    if (document.hidden && Notification.permission === 'granted') new Notification('Someone needs help', { body: category, tag: 'request' });
+  } catch {} // some phones do not allow this
+}
+
+$('toggle-status').onclick = () => {
+  audio ??= new AudioContext(); // browsers only allow sound after a click
+  if (window.Notification?.permission === 'default') Notification.requestPermission();
+  link.send({ type: 'status', status: state.me.status === 'available' ? 'away' : 'available' });
+};
+$('toggle-opt-in').onclick = () => link.send({ type: 'opt_in', yes: !state.me.optedIn });
+$('end-yes').onclick = () => link.send({ type: 'end', resolved: true });
+$('end-no').onclick = () => link.send({ type: 'end', resolved: false });

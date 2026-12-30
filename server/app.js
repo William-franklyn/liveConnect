@@ -1,0 +1,99 @@
+// app.js
+// Puts the parts together and serves the pages with plain node:http.
+// index.js starts it for real; the tests start it with short timers.
+
+import fs from 'node:fs';
+import http from 'node:http';
+import https from 'node:https';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { openDb, syncStaff } from './db.js';
+import { Desk } from './desk.js';
+import { Hub } from './hub.js';
+import { RateLimit, clientIp } from './safety.js';
+
+const PUBLIC = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8' };
+const PAGES = { '/': 'index.html', '/help': 'help.html', '/staff': 'staff.html' };
+const HEADERS = {
+  'cache-control': 'no-cache',
+  'x-content-type-options': 'nosniff',
+  'referrer-policy': 'no-referrer',
+  // Only our own files may run as scripts, and no other site may frame us.
+  'content-security-policy': "default-src 'self'; connect-src 'self' ws: wss:; media-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'",
+};
+
+export function createApp({ org, dbFile, newKeys = false, tls = null, iceServers = [], timing = {} }) {
+  const db = openDb(dbFile);
+  const issuedKeys = syncStaff(db, org, { newKeys });
+  const desk = new Desk(db, org);
+  const hub = new Hub(desk, { iceServers, ...timing });
+  const newRequests = new RateLimit(5, 10 * 60_000); // 5 requests per address per 10 minutes
+
+  const json = (res, status, body) => {
+    res.writeHead(status, { ...HEADERS, 'content-type': 'application/json' });
+    res.end(JSON.stringify(body));
+  };
+
+  const handler = async (req, res) => {
+    const { pathname } = new URL(req.url, 'http://x');
+    if (req.method === 'GET' && pathname === '/api/config') return json(res, 200, { name: org.name, referenceLabel: org.referenceLabel, demo: org.demo, categories: org.categories });
+    if (req.method === 'GET' && pathname === '/api/availability') {
+      res.setHeader('access-control-allow-origin', '*'); // the widget asks from the hotel's own website
+      return json(res, 200, { status: desk.availability() });
+    }
+    if (req.method === 'POST' && pathname === '/api/requests') {
+      let body;
+      try {
+        body = JSON.parse(await readBody(req, 8 * 1024));
+      } catch {
+        return json(res, 400, { error: 'That request could not be read.' });
+      }
+      if (!newRequests.allow(clientIp(req))) return json(res, 429, { error: 'Too many requests from this connection. Please wait a few minutes.' });
+      try {
+        return json(res, 201, desk.create(body ?? {}));
+      } catch (err) {
+        return json(res, 400, { error: err.message });
+      }
+    }
+    const file = PAGES[pathname] || (/^\/[\w-]+\.(js|css)$/.test(pathname) ? pathname.slice(1) : null);
+    if (req.method !== 'GET' || !file) return json(res, 404, { error: 'Not found' });
+    fs.readFile(path.join(PUBLIC, file), (err, data) => {
+      if (err) return json(res, 404, { error: 'Not found' });
+      res.writeHead(200, { ...HEADERS, 'content-type': TYPES[path.extname(file)] });
+      res.end(data);
+    });
+  };
+  const safe = (req, res) => handler(req, res).catch((err) => {
+    console.error('[http]', err);
+    if (!res.headersSent) json(res, 500, { error: 'Something went wrong on our side.' });
+  });
+
+  const servers = [http.createServer(safe)];
+  if (tls) servers.push(https.createServer({ key: tls.key, cert: tls.cert }, safe));
+  for (const s of servers) hub.attach(s);
+
+  return {
+    db, desk, hub, issuedKeys,
+    server: servers[0],
+    secureServer: servers[1] || null,
+    async close() {
+      hub.close();
+      await Promise.all(servers.map((s) => new Promise((done) => { s.close(done); s.closeAllConnections(); })));
+      db.close();
+    },
+  };
+}
+
+function readBody(req, limit) {
+  return new Promise((resolve, reject) => {
+    let size = 0;
+    const parts = [];
+    req.on('data', (c) => {
+      size += c.length;
+      if (size > limit) { reject(new Error('Too large')); req.resume(); } else parts.push(c);
+    });
+    req.on('end', () => resolve(Buffer.concat(parts).toString('utf8')));
+    req.on('error', reject);
+  });
+}
