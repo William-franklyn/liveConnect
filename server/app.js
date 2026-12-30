@@ -8,7 +8,7 @@ import https from 'node:https';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import QRCode from 'qrcode';
-import { openDb, syncStaff, checkOrg, everyone } from './db.js';
+import { openDb, syncStaff, checkOrg } from './db.js';
 import { Desk } from './desk.js';
 import { Hub } from './hub.js';
 import { createPusher } from './push.js';
@@ -60,7 +60,13 @@ export function createApp({ org, dbFile, newKeys = false, tls = null, iceServers
     if (req.method === 'POST' && pathname === '/api/admin') {
       const body = await readBody(req, 1024).then(JSON.parse).catch(() => null);
       if (!pinOk(req, body?.pin)) return json(res, 403, { error: !isLocal(req) ? 'The admin page only works on the laptop or its Wi-Fi.' : 'Wrong PIN.' });
-      return json(res, 200, { staff: everyone(org).map(({ id, name, step }) => ({ id, name, step: org.steps[step].name })) });
+      try {
+        if (body.remove) desk.removePerson(body.remove);
+        const id = body.add ? desk.addPerson(body.add.name, body.add.step) : null;
+        return json(res, 200, { staff: desk.team(), steps: org.steps.map((s) => s.name), id });
+      } catch (err) {
+        return json(res, 400, { error: err.message });
+      }
     }
     // A phone types the short code from the dashboard and gets its own key.
     if (req.method === 'POST' && pathname === '/api/phone') {

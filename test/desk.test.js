@@ -590,3 +590,22 @@ test('the admin PIN never works through a public address, whichever program prov
   for (const host of ['localhost:8080', '192.168.1.5:8443', '[::1]:8080']) assert.equal(pinOk(req(host), '0000'), true, host);
   for (const r of [req('my-laptop.name.ts.net'), req('a.trycloudflare.com'), req('localhost:8080', { 'x-forwarded-for': '1.2.3.4' }), req('localhost:8080', { 'tailscale-funnel-request': '?1' }), req(undefined)]) assert.equal(pinOk(r, '0000'), false);
 });
+
+test('sign-in list: a typed name joins a team, survives a restart, is not doubled, and can be removed', () => {
+  const { db, desk } = rules(['desk1']);
+  const id = desk.addPerson('  Hassan ', 0);
+  assert.equal(desk.addPerson('hassan', 1), id, 'the same name is the same person');
+  assert.throws(() => desk.addPerson(' ', 0), /Type a name/);
+  assert.throws(() => desk.addPerson('X', 9), /team/);
+  syncStaff(db, org);
+  assert.ok(desk.team().some((s) => s.name === 'Hassan' && s.added));
+  desk.isOnline = () => true;
+  desk.setStatus(id, 'available');
+  const { id: req } = desk.create(ask);
+  assert.equal(desk.accept(req, id), true, 'they can really answer');
+  assert.throws(() => desk.removePerson(id), /with a customer/);
+  desk.finish(req, { by: 'staff', resolved: true });
+  desk.removePerson(id);
+  desk.removePerson('desk1');
+  assert.deepEqual(desk.team().map((s) => s.id), ['desk1', 'desk2', 'backup1']);
+});

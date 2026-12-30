@@ -67,6 +67,8 @@ Each business writes its own chain in a settings file. There can be any number o
 
 Each person's `name` is shown to the customer on their video. Use first names only. The names here are made up for the demo.
 
+For a quick start nobody has to edit the file: on the sign-in page, type a new name, choose a team and sign in. Names added this way are kept on this laptop and can be removed from the list. Until there are real accounts, anyone with the PIN can pick any name.
+
 Keep each `id` the same once it is in use, because it belongs to that person's history. Restart after changing the file.
 
 A company adds the button to its own website with one line:

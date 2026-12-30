@@ -302,3 +302,11 @@ dialog form { display: grid; gap: 10px; margin-top: 20px; }
 /* Chat open on a phone: only the top half, so nothing shows under the keyboard. */
 @media (max-width: 899px) { .in-call:has(.chat-open) #backdrop { bottom: auto; height: 45vh; } }
 /* .in-call #backdrop { display: none; } */
+
+/* ---------- typing a new name on the sign-in page ---------- */
+#new-form, #new-more { display: grid; gap: 14px; }
+#new-form label { text-align: left; font-weight: 600; }
+#new-form select { display: block; width: 100%; min-height: 48px; margin-top: 7px; padding: 0 14px; font: inherit; font-weight: 400; color: #000; background: #fff; border: 1px solid var(--slate); border-radius: 12px; }
+#who > div { display: flex; align-items: center; gap: 8px; }
+#who > div > button:first-child { flex: 1; min-width: 0; }
+#who .remove { flex: none; display: inline-block; width: auto; padding: 0 10px; border-color: transparent; font-size: 14px; }

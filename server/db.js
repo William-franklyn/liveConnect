@@ -170,9 +170,11 @@ export const everyone = (org) => org.steps.flatMap((s, step) => s.people.map((p)
 // Returns [{ id, name, key }] for people who got a new sign-in key. The
 // key is only known at this moment; afterwards only its hash exists.
 export function syncStaff(db, org, { newKeys = false } = {}) {
+  // People typed in on the sign-in page (their id starts with "new-") are not in
+  // the settings file, so they stay unless their step no longer exists.
   const issued = [];
   if (newKeys) db.prepare('DELETE FROM phones WHERE org_id = ?').run(org.id);
-  db.prepare('UPDATE staff SET active = 0 WHERE org_id = ? AND step < ?').run(org.id, BY_LINK);
+  db.prepare("UPDATE staff SET active = 0 WHERE org_id = ? AND step < ? AND (id NOT LIKE 'new-%' OR step >= ?)").run(org.id, BY_LINK, org.steps.length);
   for (const s of everyone(org)) {
     const exists = db.prepare('SELECT 1 FROM staff WHERE org_id = ? AND id = ?').get(org.id, s.id);
     const key = !exists || newKeys ? newSecret() : null;

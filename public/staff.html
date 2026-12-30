@@ -18,6 +18,13 @@
     <h1 id="signin-title">Staff sign in</h1>
     <p id="signin-text" role="status">Enter the admin PIN.</p>
     <form id="signin-form"><input id="pin" type="password" inputmode="numeric" maxlength="4" autocomplete="off" aria-label="Admin PIN"><button class="primary wide">Continue</button></form>
+    <form id="new-form" hidden>
+      <input id="new-name" maxlength="30" autocomplete="off" placeholder="Type your name" aria-label="Your name">
+      <div id="new-more" hidden>
+        <label>Your team<select id="new-step"></select></label>
+        <button class="primary wide" id="new-add"></button>
+      </div>
+    </form>
     <div id="who" hidden></div>
     <ol id="install" hidden>
       <li>Tap the Share button. On newer iPhones, tap the three dots first.</li>

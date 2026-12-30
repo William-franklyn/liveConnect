@@ -48,6 +48,36 @@ export class Desk {
     if (phone) return this.staff(phone.staff_id);
     return this.db.prepare('SELECT * FROM staff WHERE org_id = ? AND key_hash = ? AND active = 1').get(this.org.id, hash(key));
   }
+  // ---------------- people ----------------
+  // Everyone who can sign in: from the settings file, plus names added by hand.
+  team() {
+    return this.db.prepare('SELECT id, name, step FROM staff WHERE org_id = ? AND active = 1 AND step < ? ORDER BY step, rowid').all(this.org.id, BY_LINK)
+      .map((s) => ({ id: s.id, name: s.name, step: this.org.steps[s.step].name, added: s.id.startsWith('new-') }));
+  }
+  // Returns the id to sign in with. A name that exists already is that person.
+  addPerson(name, step) {
+    const clean = clip(name, 30);
+    if (!clean) throw new Error('Type a name first.');
+    const team = this.team();
+    const same = team.find((s) => s.name.toLowerCase() === clean.toLowerCase());
+    if (same) return same.id;
+    if (!Number.isInteger(step) || !this.org.steps[step]) throw new Error('Choose a team.');
+    if (team.length >= 100) throw new Error('The list is full. Remove someone first.');
+    const id = `new-${crypto.randomUUID()}`;
+    this.db.prepare('INSERT INTO staff (org_id, id, name, step, key_hash) VALUES (?, ?, ?, ?, ?)').run(this.org.id, id, clean, step, hash(newSecret()));
+    this.log('staff.added', { staffId: id });
+    return id;
+  }
+  // Only names added by hand. The others belong to the settings file.
+  removePerson(id) {
+    if (!String(id).startsWith('new-') || !this.staff(id)) return;
+    if (this.assignment(id)) throw new Error('This person is with a customer right now.');
+    this.db.prepare("UPDATE staff SET active = 0, status = 'away' WHERE org_id = ? AND id = ?").run(this.org.id, id);
+    this.db.prepare('DELETE FROM phones WHERE org_id = ? AND staff_id = ?').run(this.org.id, id);
+    this.log('staff.removed', { staffId: id });
+    this.route();
+  }
+
   // ---------------- phones ----------------
   // Connecting a phone gives it its own key, so it can be removed on its own.
   addPhone(staffId, now = Date.now()) {

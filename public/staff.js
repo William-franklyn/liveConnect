@@ -25,27 +25,63 @@ if (fromLink) {
   history.replaceState(null, '', location.pathname);
 }
 
+let pin = '';
+let team = [];
+async function admin(extra) {
+  const res = await fetch('/api/admin', { method: 'POST', body: JSON.stringify({ pin, ...extra }) });
+  const body = await res.json();
+  if (!res.ok) throw new Error(body.error);
+  team = body.staff;
+  drawTeam();
+  return body;
+}
+const problem = (err) => ($('signin-text').textContent = err instanceof TypeError ? 'Could not reach the server.' : err.message);
+
 $('signin-form').onsubmit = async (e) => {
   e.preventDefault();
-  const pin = $('pin').value.trim();
+  pin = $('pin').value.trim();
   try {
-    const res = await fetch('/api/admin', { method: 'POST', body: JSON.stringify({ pin }) });
-    const body = await res.json();
-    if (!res.ok) throw new Error(body.error);
+    const { steps } = await admin();
+    $('new-step').replaceChildren(...steps.map((name, i) => Object.assign(el('option', name), { value: i })));
     $('signin-title').textContent = 'Who are you today?';
     $('signin-text').textContent = '';
     $('signin-form').hidden = true;
-    $('who').hidden = false;
-    $('who').replaceChildren(...body.staff.map((s) => {
-      const b = el('button');
-      b.append(el('b', initials(s.name)), el('span', s.name), el('small', s.step));
-      b.onclick = () => signIn({ pin, staffId: s.id });
-      return b;
-    }));
+    $('who').hidden = $('new-form').hidden = false;
   } catch (err) {
     $('pin').value = '';
-    $('signin-text').textContent = err instanceof TypeError ? 'Could not reach the server.' : err.message;
+    problem(err);
   }
+};
+
+// Typing narrows the list below. A name that is not there yet can be added.
+function drawTeam() {
+  const typed = $('new-name').value.trim().toLowerCase();
+  const found = team.filter((s) => s.name.toLowerCase().includes(typed));
+  const known = team.some((s) => s.name.toLowerCase() === typed);
+  $('new-more').hidden = !typed || known;
+  $('new-add').textContent = `Add ${$('new-name').value.trim()} and sign in`;
+  $('who').replaceChildren(...found.map((s) => {
+    const row = el('div');
+    const b = el('button');
+    b.append(el('b', initials(s.name)), el('span', s.name), el('small', s.step));
+    b.onclick = () => signIn({ pin, staffId: s.id });
+    row.append(b);
+    if (s.added) {
+      const x = el('button', 'Remove', 'remove');
+      x.setAttribute('aria-label', `Remove ${s.name}`);
+      x.onclick = () => { if (confirm(`Remove ${s.name} from the list?`)) admin({ remove: s.id }).catch(problem); };
+      row.append(x);
+    }
+    return row;
+  }));
+}
+$('new-name').oninput = drawTeam;
+$('new-form').onsubmit = async (e) => {
+  e.preventDefault();
+  try {
+    const { id } = await admin({ add: { name: $('new-name').value, step: Number($('new-step').value) } });
+    signIn({ pin, staffId: id });
+  } catch (err) { problem(err); }
 };
 $('pin').oninput = () => { if ($('pin').value.length === 4) $('signin-form').requestSubmit(); };
 $('switch').onclick = () => {
@@ -76,7 +112,7 @@ function signIn(login) {
       $('signin-text').textContent = code === 4001 ? 'Your dashboard was opened on another screen.' : 'That sign-in was not accepted.';
       $('signin-title').textContent = 'Staff sign in';
       $('signin-form').hidden = false;
-      $('who').hidden = true;
+      $('who').hidden = $('new-form').hidden = true;
       sessionStorage.removeItem('login');
     },
     onMessage: (m) => {
@@ -415,7 +451,7 @@ $('alerts-test').onclick = () => {
 
 function appSignIn(title, text) {
   $('page').hidden = $('signin').hidden = false;
-  $('board').hidden = $('signin-form').hidden = $('who').hidden = true;
+  $('board').hidden = $('signin-form').hidden = $('who').hidden = $('new-form').hidden = true;
   $('signin-title').textContent = title;
   $('signin-text').textContent = text;
   // "standalone" exists only on iPhone and iPad. false = still inside Safari.
