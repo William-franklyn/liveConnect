@@ -128,6 +128,25 @@ legend { padding: 0; margin-bottom: 10px; }
 #qr { background: #fff; border: 1px solid var(--line); border-radius: 18px; padding: 6px; }
 @media (min-width: 900px) { .desk { grid-template-columns: 1fr 270px; gap: 64px; margin-top: 44px; } .offer button { flex: 0 0 auto; } }
 
+/* ---------- city photo behind the pages. Words sit on white or on a dark shade, never on the bare photo ---------- */
+#backdrop { position: fixed; inset: 0; z-index: -1; background: #1a1a1a; overflow: hidden; }
+#backdrop img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+#backdrop::after { content: ""; position: absolute; inset: 0; background: linear-gradient(#000000a6, #00000059 45%, #00000073); }
+.in-call #backdrop { display: none; }
+.guest .bar, .guest .intro { color: #fff; }
+#city { margin-left: auto; font-size: 15px; }
+.guest .presence::before { background: transparent; border-color: #fff; }
+.guest .presence[data-status="now"]::before, .guest .presence[data-status="backup"]::before { background: #fff; box-shadow: 0 0 0 4px #ffffff45; }
+.guest .presence[data-status="busy"]::before { background: #ffffff80; }
+.sheet, .guest .center, #signin { background: #fff; border-radius: 24px; padding: 24px 20px; }
+.guest .center, #signin { padding: 30px 26px; }
+.desk { gap: 16px; }
+.queue, .desk aside section { background: #fff; border-radius: 22px; padding: 20px; }
+.desk aside { gap: 16px; }
+.queue { align-self: start; }
+#presence { margin-bottom: 26px; }
+@media (min-width: 900px) { .sheet { border: 0; padding: 34px; } .desk { grid-template-columns: 1fr 300px; gap: 20px; } .queue { padding: 26px; min-height: 380px; } }
+
 /* ---------- the call. It always fits the screen exactly: nothing to scroll to ---------- */
 body.in-call { overflow: hidden; background: var(--deep); }
 #call { position: fixed; inset: var(--app-top) 0 auto; height: var(--app-h); display: flex; background: var(--deep); color: #fff; }

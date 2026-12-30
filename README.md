@@ -97,6 +97,7 @@ stateDiagram-v2
 | `server/safety.js` | Card number hiding, rate limits, visitor address |
 | `public/call.js` | The WebRTC call, shared by both sides |
 | `public/help.js`, `public/staff.js` | Customer page and staff dashboard |
+| `public/backdrop.js` | The city photos. Change `MINUTES` to set how often they change |
 | `public/widget.js` | The button for the hotel's website |
 
 - **Two people click Accept together.** Accepting is one SQL `UPDATE ... WHERE state = 'routing' AND assigned_to IS NULL`. The database runs one at a time, so the second finds nothing left to update. A unique index also stops one person from holding two requests.
@@ -130,4 +131,4 @@ stateDiagram-v2
 
 ## Credits
 
-Built by William Mahunda. The Onest typeface is included under the SIL Open Font License. Started from [Hotspot Hangout](https://github.com/William-franklyn/hotspot-hangout) by William Mahunda and Mike Maeda. The secure link, public tunnel and network helpers come from there. MIT License.
+Built by William Mahunda. The Onest typeface is included under the SIL Open Font License. City photos are CC0, credited in `public/cities/CREDITS.md`. Started from [Hotspot Hangout](https://github.com/William-franklyn/hotspot-hangout) by William Mahunda and Mike Maeda. The secure link, public tunnel and network helpers come from there. MIT License.

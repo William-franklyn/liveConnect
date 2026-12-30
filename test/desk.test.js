@@ -373,6 +373,16 @@ test('the QR code appears once the customer address is known', async (t) => {
   assert.match(await (await fetch(`http://${base}/qr.svg`)).text(), /<svg/);
 });
 
+test('all ten city photos exist in both sizes', async (t) => {
+  const { base } = await start(t);
+  const list = fs.readFileSync(new URL('../public/backdrop.js', import.meta.url), 'utf8').match(/CITIES = \[(.*?)\]/)[1].match(/[a-z-]+/g);
+  assert.equal(list.length, 10);
+  for (const city of list) for (const size of ['', '-phone']) {
+    const res = await fetch(`http://${base}/cities/${city}${size}.webp`);
+    assert.equal(res.headers.get('content-type'), 'image/webp');
+  }
+});
+
 test('bad input is refused cleanly', async (t) => {
   const { base, post } = await start(t);
   assert.equal((await post({ category: 'constructor' })).status, 400);

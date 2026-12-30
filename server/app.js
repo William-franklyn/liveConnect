@@ -14,7 +14,7 @@ import { Hub } from './hub.js';
 import { RateLimit, clientIp, pinOk } from './safety.js';
 
 const PUBLIC = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.woff2': 'font/woff2' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.webp': 'image/webp' };
 const PAGES = { '/': 'index.html', '/help': 'help.html', '/admin': 'staff.html', '/staff': 'staff.html' };
 const HEADERS = {
   'cache-control': 'no-cache',
@@ -71,11 +71,12 @@ export function createApp({ org, dbFile, newKeys = false, tls = null, iceServers
         return json(res, 400, { error: err.message });
       }
     }
-    const file = PAGES[pathname] || (/^\/(fonts\/)?[\w-]+\.(js|css|svg|woff2)$/.test(pathname) ? pathname.slice(1) : null);
+    const file = PAGES[pathname] || (/^\/(fonts\/|cities\/)?[\w-]+\.(js|css|svg|woff2|webp)$/.test(pathname) ? pathname.slice(1) : null);
     if (req.method !== 'GET' || !file) return json(res, 404, { error: 'Not found' });
     fs.readFile(path.join(PUBLIC, file), (err, data) => {
       if (err) return json(res, 404, { error: 'Not found' });
-      res.writeHead(200, { ...HEADERS, 'content-type': TYPES[path.extname(file)] });
+      const keep = /\.(webp|woff2)$/.test(file) ? { 'cache-control': 'public, max-age=604800' } : {}; // photos and fonts: a week
+      res.writeHead(200, { ...HEADERS, 'content-type': TYPES[path.extname(file)], ...keep });
       res.end(data);
     });
   };

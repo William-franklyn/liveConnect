@@ -3,6 +3,7 @@ import { Call, connect } from '/call.js';
 
 const $ = (id) => document.getElementById(id);
 const show = (id) => {
+  if ($(id).hidden) scrollTo(0, 0); // a new screen starts at the top
   for (const s of ['ask', 'wait', 'call', 'done']) $(s).hidden = s !== id;
   $('page').hidden = id === 'call';
 };
