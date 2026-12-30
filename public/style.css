@@ -77,10 +77,10 @@ legend { padding: 0; margin-bottom: 10px; }
 
 /* ---------- guest: waiting. The route shows who is being asked right now ---------- */
 #route { list-style: none; margin: 12px 0; }
-#route li { position: relative; display: grid; gap: 2px; padding: 0 0 34px 48px; color: var(--slate); }
+#route li { position: relative; display: grid; gap: 2px; padding: 0 0 26px 48px; color: var(--slate); }
 #route li:last-child { padding-bottom: 0; }
 #route li::before { content: ""; position: absolute; left: 4px; top: 2px; width: 20px; height: 20px; border-radius: 50%; border: 2px solid #a9bdc4; background: var(--mist); }
-#route li:first-child::after { content: ""; position: absolute; left: 14px; top: 30px; bottom: 6px; border-left: 2px dashed #a9bdc4; }
+#route li:not(:last-child)::after { content: ""; position: absolute; left: 14px; top: 30px; bottom: 6px; border-left: 2px dashed #a9bdc4; }
 #route strong { font-size: 18px; color: var(--deep); font-weight: 600; }
 #route span { font-variant-numeric: tabular-nums; }
 #route [data-mode="now"]::before { background: var(--reef); border-color: var(--reef); animation: ring 1.8s ease-out infinite; }
@@ -117,7 +117,8 @@ legend { padding: 0; margin-bottom: 10px; }
 .offer > div { flex: 1 1 230px; }
 .offer strong { font-size: 19px; font-weight: 650; display: block; }
 .offer button { flex: 1 0 auto; }
-.waited { color: var(--slate); font-variant-numeric: tabular-nums; }
+.trail:empty { display: none; }
+.waited, .trail { display: block; color: var(--slate); font-variant-numeric: tabular-nums; }
 .desk aside { display: grid; gap: 32px; align-content: start; }
 .desk aside section { display: grid; gap: 12px; justify-items: start; }
 .desk aside p { color: var(--slate); font-size: 15px; }
@@ -166,7 +167,8 @@ body.in-call { overflow: hidden; background: var(--deep); }
 #chat-close { width: 44px; min-height: 44px; padding: 0; border: 0; background: none; }
 #request { margin: 0 16px 8px; padding: 14px 16px; border-radius: 14px; background: var(--shallow); font-size: 15px; }
 #request p { overflow-wrap: anywhere; }
-#request-ref { margin-top: 6px !important; color: #3a5660; font-size: 14px; }
+#request-trail:empty { display: none; }
+#request-ref, #request-trail { margin-top: 6px !important; color: #3a5660; font-size: 14px; }
 #chat-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 8px 16px 12px; display: flex; flex-direction: column; }
 #chat-empty { margin: auto; max-width: 30ch; text-align: center; color: var(--slate); font-size: 15px; }
 #chat-log { margin-top: auto; display: flex; flex-direction: column; }

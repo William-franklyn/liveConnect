@@ -13,11 +13,11 @@ CREATE TABLE IF NOT EXISTS staff (
   org_id     TEXT NOT NULL,
   id         TEXT NOT NULL,
   name       TEXT NOT NULL,
-  role       TEXT NOT NULL CHECK (role IN ('primary','backup')),
+  step       INTEGER NOT NULL,                -- position in the chain, 0 is asked first
   categories TEXT NOT NULL DEFAULT '[]',      -- [] means "all categories"
   key_hash   TEXT NOT NULL UNIQUE,            -- we never store the key itself
   status     TEXT NOT NULL DEFAULT 'away' CHECK (status IN ('available','away')),
-  opted_in   INTEGER NOT NULL DEFAULT 0,      -- backup staff must agree first
+  opted_in   INTEGER NOT NULL DEFAULT 0,      -- used by steps marked mustAgree
   active     INTEGER NOT NULL DEFAULT 1,
   PRIMARY KEY (org_id, id)
 );
@@ -31,8 +31,8 @@ CREATE TABLE IF NOT EXISTS requests (
   description   TEXT NOT NULL,
   booking_ref   TEXT NOT NULL,                -- a claim by the customer, NOT proof
   state         TEXT NOT NULL,                -- routing|accepted|active|completed|cancelled|unavailable
-  tier          TEXT NOT NULL DEFAULT 'primary',
-  tier_deadline INTEGER,                      -- when to move to the next step
+  step          INTEGER NOT NULL DEFAULT 0,   -- how far along the chain it has gone
+  step_deadline INTEGER,                      -- when to move to the next step
   assigned_to   TEXT,
   resolved      INTEGER,                      -- 1 yes, 0 no, NULL not recorded
   created_at    INTEGER NOT NULL,
@@ -73,29 +73,76 @@ export function openDb(file) {
   if (file !== ':memory:') fs.mkdirSync(path.dirname(file), { recursive: true });
   const db = new DatabaseSync(file);
   db.exec('PRAGMA journal_mode = WAL;');
+  upgrade(db);
   db.exec(SCHEMA);
+  db.exec('PRAGMA user_version = 2;');
   return db;
 }
 
+// Version 1 only knew "primary" and "backup". This reshapes an existing file
+// for the step chain and keeps its history and sign-in keys. syncStaff() then
+// puts everyone on the right step.
+function upgrade(db) {
+  const isOld = db.prepare("SELECT 1 FROM pragma_table_info('staff') WHERE name = 'role'").get();
+  if (!isOld) return;
+  db.exec(`BEGIN;
+    CREATE TABLE staff_new (org_id TEXT NOT NULL, id TEXT NOT NULL, name TEXT NOT NULL, step INTEGER NOT NULL,
+      categories TEXT NOT NULL DEFAULT '[]', key_hash TEXT NOT NULL UNIQUE,
+      status TEXT NOT NULL DEFAULT 'away' CHECK (status IN ('available','away')),
+      opted_in INTEGER NOT NULL DEFAULT 0, active INTEGER NOT NULL DEFAULT 1, PRIMARY KEY (org_id, id));
+    INSERT INTO staff_new SELECT org_id, id, name, 0, categories, key_hash, status, opted_in, active FROM staff;
+    DROP TABLE staff;
+    ALTER TABLE staff_new RENAME TO staff;
+    ALTER TABLE requests DROP COLUMN tier;
+    ALTER TABLE requests RENAME COLUMN tier_deadline TO step_deadline;
+    ALTER TABLE requests ADD COLUMN step INTEGER NOT NULL DEFAULT 0;
+    COMMIT;`);
+}
+
+// Catches typing mistakes in a settings file and says where they are.
+export function checkOrg(org) {
+  const fail = (why) => { throw new Error(`Settings file: ${why}`); };
+  if (!org.id || !org.name) fail('"id" and "name" are needed.');
+  if (!Object.keys(org.categories || {}).length) fail('add at least one category.');
+  if (!org.steps?.length) fail('add at least one step.');
+  const ids = new Set();
+  org.steps.forEach((step, i) => {
+    const where = `step ${i + 1} (${step.name || 'no name'})`;
+    if (!step.name) fail(`${where} needs a "name".`);
+    if (!(step.seconds > 0)) fail(`${where} needs "seconds" above 0.`);
+    if (!step.people?.length) fail(`${where} needs at least one person.`);
+    for (const p of step.people) {
+      if (!p.id || !p.name) fail(`everyone in ${where} needs an "id" and a "name".`);
+      if (ids.has(p.id)) fail(`the id "${p.id}" is used twice.`);
+      ids.add(p.id);
+      for (const c of p.categories || []) if (!org.categories[c]) fail(`${p.id} has an unknown category "${c}".`);
+    }
+  });
+  return org;
+}
+
+// Everyone in the chain, each with the number of their step.
+export const everyone = (org) => org.steps.flatMap((s, step) => s.people.map((p) => ({ ...p, step })));
+
 // Copies the staff list from the config file into the database.
-// Returns [{ id, name, role, key }] for people who got a new sign-in key. The
+// Returns [{ id, name, key }] for people who got a new sign-in key. The
 // key is only known at this moment; afterwards only its hash exists.
 export function syncStaff(db, org, { newKeys = false } = {}) {
   const issued = [];
   db.prepare('UPDATE staff SET active = 0 WHERE org_id = ?').run(org.id);
-  for (const s of org.staff) {
+  for (const s of everyone(org)) {
     const exists = db.prepare('SELECT 1 FROM staff WHERE org_id = ? AND id = ?').get(org.id, s.id);
     const key = !exists || newKeys ? newSecret() : null;
     const cats = JSON.stringify(s.categories || []);
     if (exists) {
-      db.prepare('UPDATE staff SET name = ?, role = ?, categories = ?, active = 1 WHERE org_id = ? AND id = ?')
-        .run(s.name, s.role, cats, org.id, s.id);
+      db.prepare('UPDATE staff SET name = ?, step = ?, categories = ?, active = 1 WHERE org_id = ? AND id = ?')
+        .run(s.name, s.step, cats, org.id, s.id);
       if (key) db.prepare('UPDATE staff SET key_hash = ? WHERE org_id = ? AND id = ?').run(hash(key), org.id, s.id);
     } else {
-      db.prepare('INSERT INTO staff (org_id, id, name, role, categories, key_hash) VALUES (?, ?, ?, ?, ?, ?)')
-        .run(org.id, s.id, s.name, s.role, cats, hash(key));
+      db.prepare('INSERT INTO staff (org_id, id, name, step, categories, key_hash) VALUES (?, ?, ?, ?, ?, ?)')
+        .run(org.id, s.id, s.name, s.step, cats, hash(key));
     }
-    if (key) issued.push({ id: s.id, name: s.name, role: s.role, key });
+    if (key) issued.push({ id: s.id, name: s.name, key });
   }
   return issued;
 }

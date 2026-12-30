@@ -1,15 +1,23 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
+import { DatabaseSync } from 'node:sqlite';
 import { once } from 'node:events';
 import WebSocket from 'ws';
 import { createApp } from '../server/app.js';
-import { openDb, syncStaff } from '../server/db.js';
+import { openDb, syncStaff, checkOrg, everyone, hash } from '../server/db.js';
 import { Desk } from '../server/desk.js';
 import { maskCards, clientIp } from '../server/safety.js';
 import { summarize } from '../server/report.js';
 
-const org = JSON.parse(fs.readFileSync(new URL('../config/hotel.json', import.meta.url)));
+const load = (name) => JSON.parse(fs.readFileSync(new URL(`../config/${name}.json`, import.meta.url)));
+const hotel = load('hotel');
+// A small two-step chain keeps most tests short.
+const org = { ...hotel, steps: [
+  { name: 'Main', seconds: 30, people: [{ id: 'desk1', name: 'Front Desk 1' }, { id: 'desk2', name: 'Front Desk 2' }] },
+  { name: 'Backup', seconds: 60, mustAgree: true, people: [{ id: 'backup1', name: 'Backup 1' }] },
+] };
 const ask = { category: 'room', description: 'No hot water', name: 'Asha', bookingRef: 'B-1' };
 
 // ---------------- rules, with a pretend clock ----------------
@@ -18,9 +26,9 @@ function rules(online = ['desk1', 'desk2', 'backup1']) {
   syncStaff(db, org);
   const on = new Set(online);
   const desk = new Desk(db, org, { isOnline: (id) => on.has(id) });
-  for (const s of org.staff) desk.setStatus(s.id, 'available');
+  for (const s of everyone(org)) desk.setStatus(s.id, 'available');
   desk.setOptIn('backup1', true);
-  return { db, desk, on, state: (id) => { const r = desk.request(id); return `${r.state}/${r.tier}`; } };
+  return { db, desk, on, state: (id) => { const r = desk.request(id); return `${r.state}/${r.step}`; } };
 }
 const count = (db, type) => db.prepare('SELECT COUNT(*) n FROM events WHERE type = ?').get(type).n;
 
@@ -46,40 +54,122 @@ test('escalates to backup once, then is honest that nobody answered', () => {
   const { id } = desk.create(ask, t);
   assert.equal(desk.accept(id, 'backup1'), false, 'backup cannot jump in early');
   desk.route(t + 29_000);
-  assert.equal(state(id), 'routing/primary');
+  assert.equal(state(id), 'routing/0');
   desk.route(t + 30_000); desk.route(t + 30_000); desk.route(t + 31_000);
-  assert.equal(state(id), 'routing/backup');
-  assert.equal(count(db, 'request.escalated'), 1);
+  assert.equal(state(id), 'routing/1');
+  assert.equal(count(db, 'step.missed'), 1);
   desk.route(t + 91_000);
-  assert.equal(state(id), 'unavailable/backup');
+  assert.equal(state(id), 'unavailable/1');
   assert.equal(desk.retry(id), true);
-  assert.equal(state(id), 'routing/primary');
+  assert.equal(state(id), 'routing/0');
 });
 
 test('escalates at once when the whole main team declines or is offline', () => {
   const a = rules();
   const { id } = a.desk.create(ask);
   a.desk.decline(id, 'desk1');
-  assert.equal(a.state(id), 'routing/primary');
+  assert.equal(a.state(id), 'routing/0');
   a.desk.decline(id, 'desk2');
-  assert.equal(a.state(id), 'routing/backup');
+  assert.equal(a.state(id), 'routing/1');
   a.desk.decline(id, 'backup1');
-  assert.equal(a.state(id), 'unavailable/backup');
+  assert.equal(a.state(id), 'unavailable/1');
   const b = rules(['backup1']);
-  assert.equal(b.state(b.desk.create(ask).id), 'routing/backup');
+  assert.equal(b.state(b.desk.create(ask).id), 'routing/1');
 });
 
 test('backup staff who did not opt in are never asked', () => {
   const { desk, state } = rules(['backup1']);
   desk.setOptIn('backup1', false);
-  assert.equal(state(desk.create(ask).id), 'unavailable/backup');
+  assert.equal(state(desk.create(ask).id), 'unavailable/1');
+});
+
+// ---------------- the real settings files ----------------
+function chain(settings, online = everyone(settings).map((s) => s.id)) {
+  const db = openDb(':memory:');
+  syncStaff(db, settings);
+  const on = new Set(online);
+  const desk = new Desk(db, settings, { isOnline: (id) => on.has(id) });
+  for (const id of on) { desk.setStatus(id, 'available'); desk.setOptIn(id, true); }
+  const asked = () => new Set(db.prepare('SELECT staff_id FROM offers').all().map((r) => r.staff_id));
+  return { db, desk, asked };
+}
+
+test('hotel: five people are asked in order and the manager is last', () => {
+  const { db, desk, asked } = chain(hotel);
+  const order = ['desk1', 'concierge', 'guest', 'backup1', 'manager'];
+  let t = Date.now();
+  const { id } = desk.create(ask, t);
+  order.forEach((_, i) => {
+    assert.deepEqual([...asked()].sort(), order.slice(0, i + 1).sort());
+    if (i < 4) desk.route((t += hotel.steps[i].seconds * 1000));
+  });
+  assert.deepEqual(desk.trail(desk.request(id)).map((s) => s.missed), ['no_answer', 'no_answer', 'no_answer', 'no_answer', null]);
+  assert.equal(desk.accept(id, 'desk1', t), true, 'earlier people can still help');
+  assert.equal(summarize(db, hotel.id).reachedTheLastStep, 1);
+});
+
+test('empty steps are skipped at once, and the reasons are fair', () => {
+  const { desk } = chain(hotel, ['desk1', 'concierge', 'manager']);
+  const t = Date.now();
+  desk.accept(desk.create(ask, t).id, 'desk1', t); // the front desk is now busy
+  const { id } = desk.create(ask, t);
+  desk.route(t + 20_000);
+  desk.decline(id, 'concierge', t + 21_000);
+  const req = desk.request(id);
+  assert.equal(req.step, 4);
+  assert.deepEqual(desk.trail(req).map((s) => s.missed), ['busy', 'declined', 'offline', 'offline', null]);
+});
+
+test('if the manager is away too, we never say the manager is being asked', () => {
+  const { desk } = chain(hotel, ['desk1']);
+  const t = Date.now();
+  const { id } = desk.create(ask, t);
+  desk.route(t + 20_000);
+  assert.ok(!desk.trail(desk.request(id)).some((s) => s.now));
+  assert.equal(desk.accept(id, 'desk1', t + 25_000), true);
+});
+
+test('software company: a different chain works with no code change', () => {
+  const tech = load('software-support');
+  const { desk, asked } = chain(tech);
+  const t = Date.now();
+  desk.create({ category: 'integration' }, t);
+  desk.route(t + 30_000);
+  assert.deepEqual([...asked()].sort(), ['integrations1', 'support1', 'support2'], 'only the engineer who covers integrations');
+});
+
+test('settings mistakes are explained', () => {
+  const bad = (steps) => () => checkOrg({ ...hotel, steps });
+  assert.throws(bad([]), /at least one step/);
+  assert.throws(bad([{ name: 'A', seconds: 0, people: [] }]), /"seconds"/);
+  assert.throws(bad([hotel.steps[0], hotel.steps[0]]), /used twice/);
+});
+
+test('a database from the previous version is upgraded, not lost', async (t) => {
+  const file = `${fs.mkdtempSync(`${os.tmpdir()}/lc-`)}/old.db`;
+  const old = new DatabaseSync(file);
+  old.exec(`CREATE TABLE staff (org_id TEXT NOT NULL, id TEXT NOT NULL, name TEXT NOT NULL, role TEXT NOT NULL CHECK (role IN ('primary','backup')),
+      categories TEXT NOT NULL DEFAULT '[]', key_hash TEXT NOT NULL UNIQUE, status TEXT NOT NULL DEFAULT 'away', opted_in INTEGER NOT NULL DEFAULT 0, active INTEGER NOT NULL DEFAULT 1, PRIMARY KEY (org_id, id));
+    CREATE TABLE requests (id TEXT PRIMARY KEY, org_id TEXT NOT NULL, token_hash TEXT NOT NULL UNIQUE, customer_name TEXT NOT NULL, category TEXT NOT NULL, description TEXT NOT NULL,
+      booking_ref TEXT NOT NULL, state TEXT NOT NULL, tier TEXT NOT NULL DEFAULT 'primary', tier_deadline INTEGER, assigned_to TEXT, resolved INTEGER, created_at INTEGER NOT NULL, accepted_at INTEGER, ended_at INTEGER);
+    INSERT INTO staff (org_id, id, name, role, key_hash) VALUES ('demo-hotel','desk1','Old','primary','${hash('my-key')}');
+    INSERT INTO requests VALUES ('r1','demo-hotel','h','Asha','room','','','completed','backup',NULL,'desk1',1,1,2,3);`);
+  old.close();
+  for (let i = 0; i < 2; i++) { // opening it twice must be fine
+    const db = openDb(file);
+    syncStaff(db, hotel);
+    const desk = new Desk(db, hotel);
+    assert.equal(desk.staffByKey('my-key').name, 'Front Desk');
+    assert.equal(desk.request('r1').customer_name, 'Asha');
+    db.close();
+  }
 });
 
 test('a busy team keeps the customer waiting instead of giving up', () => {
   const { desk, state } = rules(['desk1']);
   desk.accept(desk.create(ask).id, 'desk1');
   const { id } = desk.create(ask);
-  assert.equal(state(id), 'routing/primary');
+  assert.equal(state(id), 'routing/0');
   assert.equal(desk.availability(), 'busy');
 });
 
@@ -166,7 +256,7 @@ test('full journey: two accept together, one wins, private chat, end', async (t)
   const [a, b] = [await staff('desk1'), await staff('desk2')];
   const c = await customer();
   const offer = (await a.until((m) => m.offers?.length)).offers[0];
-  assert.deepEqual(Object.keys(offer).sort(), ['category', 'id', 'tier', 'waitedMs'], 'no customer details before accepting');
+  assert.deepEqual(Object.keys(offer).sort(), ['category', 'id', 'trail', 'waitedMs'], 'no customer details before accepting');
   await b.until((m) => m.offers?.length);
   a.tell({ type: 'accept', id: c.id });
   b.tell({ type: 'accept', id: c.id });
@@ -193,16 +283,16 @@ test('full journey: two accept together, one wins, private chat, end', async (t)
 });
 
 test('the clock escalates by itself and backup can rescue the request', async (t) => {
-  const { app, staff, customer } = await start(t, { org: { primarySeconds: 0.2 } });
+  const { app, staff, customer } = await start(t, { org: { steps: [{ ...org.steps[0], seconds: 0.2 }, org.steps[1]] } });
   await staff('desk1');
   const b = await staff('backup1');
   b.tell({ type: 'opt_in', yes: true });
   await b.until((m) => m.me?.optedIn);
   const c = await customer();
-  await b.until((m) => m.offers?.[0]?.tier === 'backup');
+  await b.until((m) => m.offers?.[0]?.trail[0]?.missed === 'no_answer');
   b.tell({ type: 'accept', id: c.id });
   await c.until((m) => m.helper === 'Backup 1');
-  assert.equal(summarize(app.db, org.id).escalatedThenReached, 1);
+  assert.equal(summarize(app.db, org.id).rescuedByALaterStep, 1);
 });
 
 test('staff vanish: customer goes to someone else. Brief drop: session is kept', async (t) => {
@@ -230,7 +320,7 @@ test('a blink in the Wi-Fi does not make a waiting customer lose the team', asyn
   await a.until((m) => m.offers?.length);
   a.terminate();
   await new Promise((r) => setTimeout(r, 100));
-  assert.equal(app.desk.request(c.id).tier, 'primary');
+  assert.equal(app.desk.request(c.id).step, 0);
   const a2 = await socket({ staffKey: app.issuedKeys[0].key });
   await a2.until((m) => m.offers?.length);
   a2.terminate();

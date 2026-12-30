@@ -123,7 +123,9 @@ export class Hub {
       const r = this.desk.request(id);
       const helper = r.assigned_to ? this.desk.staff(r.assigned_to) : null;
       send(ws, {
-        type: 'state', state: r.state, tier: r.tier, id: r.id,
+        type: 'state', state: r.state, id: r.id,
+        // The customer learns which team is being asked, not why one was missed.
+        steps: this.desk.trail(r).map((t) => ({ name: t.name, mode: t.now ? 'now' : t.missed ? 'missed' : 'next' })),
         helper: inSession(r) ? helper?.name : null,
         helperOnline: inSession(r) && this.staff.has(r.assigned_to),
         iceServers: inSession(r) ? this.iceServers : [],
@@ -135,12 +137,17 @@ export class Hub {
       const mine = this.desk.assignment(id);
       send(ws, {
         type: 'state',
-        me: { name: me.name, role: me.role, status: me.status, optedIn: !!me.opted_in },
-        // Before accepting, staff see only the category and the wait.
-        offers: this.desk.offersFor(id).map((r) => ({ id: r.id, category: this.desk.org.categories[r.category], tier: r.tier, waitedMs: Date.now() - r.created_at })),
+        me: {
+          name: me.name, status: me.status, optedIn: !!me.opted_in,
+          step: this.desk.org.steps[me.step].name,
+          mustAgree: !!this.desk.org.steps[me.step].mustAgree,
+          isLast: me.step === this.desk.last && this.desk.last > 0,
+        },
+        // Before accepting, staff see only the category, the wait and who was asked.
+        offers: this.desk.offersFor(id).map((r) => ({ id: r.id, category: this.desk.org.categories[r.category], trail: missedSteps(this.desk.trail(r)), waitedMs: Date.now() - r.created_at })),
         session: mine ? {
           id: mine.id, customer: mine.customer_name, category: this.desk.org.categories[mine.category] || mine.category,
-          description: mine.description, bookingRef: mine.booking_ref, customerOnline: this.customers.has(mine.id),
+          description: mine.description, bookingRef: mine.booking_ref, trail: missedSteps(this.desk.trail(mine)), customerOnline: this.customers.has(mine.id),
         } : null,
         iceServers: mine ? this.iceServers : [],
       });
@@ -188,6 +195,7 @@ export class Hub {
   }
 }
 
+const missedSteps = (trail) => trail.filter((t) => t.missed).map(({ name, missed }) => ({ name, missed }));
 const inSession = (r) => r.state === 'accepted' || r.state === 'active';
 function send(ws, obj) {
   if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify(obj));

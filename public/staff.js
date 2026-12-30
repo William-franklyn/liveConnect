@@ -36,7 +36,7 @@ $('signin-form').onsubmit = async (e) => {
     $('who').hidden = false;
     $('who').replaceChildren(...body.staff.map((s) => {
       const b = el('button');
-      b.append(el('b', initials(s.name)), el('span', s.name), el('small', s.role === 'primary' ? 'Main team' : 'Backup'));
+      b.append(el('b', initials(s.name)), el('span', s.name), el('small', s.step));
       b.onclick = () => signIn({ pin, staffId: s.id });
       return b;
     }));
@@ -97,15 +97,15 @@ function update(s) {
   $('board').hidden = false;
   $('me').textContent = me.name;
   const on = me.status === 'available';
-  const ready = on && (me.role === 'primary' || me.optedIn);
+  const ready = on && (!me.mustAgree || me.optedIn);
   $('me-initials').textContent = initials(me.name);
-  $('me-role').textContent = me.role === 'primary' ? 'Main team' : 'Backup';
+  $('me-role').textContent = me.step;
   $('presence').dataset.ready = ready;
   $('my-title').textContent = ready ? 'You are available' : on ? 'One more step' : 'You are away';
-  $('my-state').textContent = ready ? 'New requests ring here.' : on ? 'Join the backup list to receive requests.' : 'Switch on to receive requests.';
+  $('my-state').textContent = ready ? (me.isLast ? 'You are the last step. A request only reaches you when nobody before you took it.' : 'New requests ring here.') : on ? 'Agree to be on call to receive requests.' : 'Switch on to receive requests.';
   $('toggle-status').setAttribute('aria-checked', on);
-  $('opt-in').hidden = me.role !== 'backup';
-  $('toggle-opt-in').textContent = me.optedIn ? 'Leave the backup list' : 'I agree, add me';
+  $('opt-in').hidden = !me.mustAgree;
+  $('toggle-opt-in').textContent = me.optedIn ? 'Stop being on call' : 'I agree, add me';
   $('toggle-opt-in').className = me.optedIn ? '' : 'primary';
   $('count').textContent = s.offers.length || '';
   drawOffers();
@@ -120,6 +120,7 @@ function update(s) {
     $('request-what').textContent = session.category;
     $('request-text').textContent = session.description || 'No description given.';
     $('request-ref').textContent = session.bookingRef ? `Reference ${session.bookingRef}. Not verified, so check it before sharing private details.` : 'No reference given. Identity not verified.';
+    $('request-trail').textContent = trailText(session.trail);
     call.setPeer(session.customer, session.customerOnline);
     if (sessionId && sessionId !== session.id) call.stop();
     call.start(s.iceServers);
@@ -130,6 +131,11 @@ function update(s) {
     sessionId = null;
   }
 }
+
+// "Front desk: no answer. Concierge: busy." Fair to the team: a busy person and
+// an empty chair are not the same thing.
+const WHY = { no_answer: 'no answer', busy: 'busy', declined: 'declined', offline: 'not available' };
+const trailText = (trail) => trail.map((t) => `${t.name}: ${WHY[t.missed]}.`).join(' ');
 
 function drawOffers() {
   if (!state) return;
@@ -147,11 +153,12 @@ function drawOffers() {
       const decline = el('button', 'Decline');
       decline.onclick = () => link.send({ type: 'decline', id: o.id });
       const info = el('div');
-      info.append(el('strong', o.category), el('span', '', 'waited'));
+      info.append(el('strong', o.category), el('span', '', 'waited'), el('span', '', 'trail'));
       card.append(info, accept, decline);
     }
     const secs = Math.round((o.waitedMs + Date.now() - receivedAt) / 1000);
-    card.querySelector('.waited').textContent = `Waiting ${secs < 60 ? `${secs} s` : `${Math.floor(secs / 60)} min ${secs % 60} s`}${o.tier === 'backup' ? '. The main team did not answer' : ''}`;
+    card.querySelector('.waited').textContent = `Waiting ${secs < 60 ? `${secs} s` : `${Math.floor(secs / 60)} min ${secs % 60} s`}`;
+    card.querySelector('.trail').textContent = trailText(o.trail);
     return card;
   }));
 }

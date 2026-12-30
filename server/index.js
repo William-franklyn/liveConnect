@@ -31,7 +31,14 @@ if (process.env.TURN_URL) {
 }
 
 const org = JSON.parse(fs.readFileSync(args.config, 'utf8'));
-const app = createApp({ org, dbFile: path.join(ROOT, 'data', 'liveconnect.db'), newKeys: args['new-keys'], tls: getCertificate(), iceServers });
+let app;
+try {
+  app = createApp({ org, dbFile: path.join(ROOT, 'data', 'liveconnect.db'), newKeys: args['new-keys'], tls: getCertificate(), iceServers });
+} catch (err) {
+  if (!err.message.startsWith('Settings file:')) throw err;
+  console.error(`\n  ${err.message}\n`);
+  process.exit(1);
+}
 
 for (const s of [app.server, app.secureServer]) {
   s.on('error', (err) => {

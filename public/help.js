@@ -76,17 +76,14 @@ function update(s) {
     if (helper) waitingSince = Date.now();
     $('wait-text').textContent = helper ? `${helper} lost connection. Finding someone else` : 'Finding you a person';
     $('wait-more').textContent = 'Keep this page open. We will connect you the moment someone accepts.';
-    const primary = s.tier === 'primary';
-    stop('primary', primary ? 'now' : 'missed', primary ? 'Asking now' : 'Did not answer');
-    stop('backup', primary ? 'next' : 'now', primary ? 'Next, if the main team does not answer' : 'Asking now');
+    drawRoute(s.steps);
     helper = null;
   } else if (s.state === 'unavailable') {
     show('wait');
     $('retry').hidden = false;
     $('wait-text').textContent = 'We could not reach anyone just now';
     $('wait-more').textContent = 'We asked everyone who was available. You can try again.';
-    stop('primary', 'missed', 'Did not answer');
-    stop('backup', 'missed', 'Did not answer');
+    drawRoute(s.steps);
     helper = null;
   } else if (s.state === 'accepted' || s.state === 'active') {
     show('call');
@@ -96,15 +93,26 @@ function update(s) {
   } else over(s.state === 'cancelled' ? 'Your request was cancelled' : 'Session ended. Thank you for getting in touch');
 }
 
-// One stop on the route the request travels: next, now or missed.
-function stop(which, mode, text) {
-  $(`stop-${which}`).dataset.mode = mode;
-  $(`stop-${which}`).querySelector('span').textContent = text;
+// One stop per step in the hotel's own chain: next, now or missed.
+function drawRoute(steps) {
+  $('route').replaceChildren(...steps.map((step) => {
+    const li = document.createElement('li');
+    li.dataset.mode = step.mode;
+    const name = document.createElement('strong');
+    name.textContent = step.name;
+    const text = document.createElement('span');
+    text.textContent = { now: waitedText(), missed: 'Could not answer', next: 'Next' }[step.mode];
+    li.append(name, text);
+    return li;
+  }));
+}
+function waitedText() {
+  const secs = Math.floor((Date.now() - waitingSince) / 1000);
+  return `Asking now. You have waited ${secs < 60 ? `${secs} seconds` : `${Math.floor(secs / 60)} min ${secs % 60} s`}`;
 }
 setInterval(() => {
   const line = document.querySelector('#wait:not([hidden]) [data-mode="now"] span');
-  const secs = Math.floor((Date.now() - waitingSince) / 1000);
-  if (line) line.textContent = `Asking now. You have waited ${secs < 60 ? `${secs} seconds` : `${Math.floor(secs / 60)} min ${secs % 60} s`}`;
+  if (line) line.textContent = waitedText();
 }, 1000);
 
 function over(text) {

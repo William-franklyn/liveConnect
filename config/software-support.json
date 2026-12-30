@@ -2,9 +2,10 @@
   "id": "demo-software",
   "name": "Demo Software",
   "referenceLabel": "Support case number",
-  "demo": { "title": "Demo Software help center", "text": "This page stands in for a software company's help center. The button in the corner is the part a real company would add." },
-  "primarySeconds": 30,
-  "backupSeconds": 60,
+  "demo": {
+    "title": "Demo Software help center",
+    "text": "This page stands in for a software company's help center. The button in the corner is the part a real company would add."
+  },
   "categories": {
     "error": "I am seeing an error",
     "setup": "Setup or configuration",
@@ -12,9 +13,37 @@
     "account": "Account settings",
     "other": "Something else"
   },
-  "staff": [
-    { "id": "support1", "name": "Support 1", "role": "primary", "categories": [] },
-    { "id": "integrations1", "name": "Integrations 1", "role": "primary", "categories": ["integration", "error"] },
-    { "id": "backup1", "name": "Backup 1", "role": "backup", "categories": [] }
+  "steps": [
+    {
+      "name": "Support team",
+      "seconds": 30,
+      "people": [
+        {"id": "support1", "name": "Support 1"},
+        {"id": "support2", "name": "Support 2"}
+      ]
+    },
+    {
+      "name": "Engineers",
+      "seconds": 45,
+      "people": [
+        {"id": "integrations1", "name": "Integrations Engineer", "categories": ["integration", "error"]},
+        {"id": "platform1", "name": "Platform Engineer", "categories": ["setup", "error", "account", "other"]}
+      ]
+    },
+    {
+      "name": "On-call engineer",
+      "seconds": 45,
+      "mustAgree": true,
+      "people": [
+        {"id": "backup1", "name": "On-call Engineer"}
+      ]
+    },
+    {
+      "name": "Head of support",
+      "seconds": 60,
+      "people": [
+        {"id": "head", "name": "Head of Support"}
+      ]
+    }
   ]
 }

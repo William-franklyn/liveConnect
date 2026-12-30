@@ -8,7 +8,7 @@ import https from 'node:https';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import QRCode from 'qrcode';
-import { openDb, syncStaff } from './db.js';
+import { openDb, syncStaff, checkOrg, everyone } from './db.js';
 import { Desk } from './desk.js';
 import { Hub } from './hub.js';
 import { RateLimit, clientIp, pinOk } from './safety.js';
@@ -25,6 +25,7 @@ const HEADERS = {
 };
 
 export function createApp({ org, dbFile, newKeys = false, tls = null, iceServers = [], timing = {} }) {
+  checkOrg(org);
   const db = openDb(dbFile);
   const issuedKeys = syncStaff(db, org, { newKeys });
   const desk = new Desk(db, org);
@@ -54,7 +55,7 @@ export function createApp({ org, dbFile, newKeys = false, tls = null, iceServers
     if (req.method === 'POST' && pathname === '/api/admin') {
       const body = await readBody(req, 1024).then(JSON.parse).catch(() => null);
       if (!pinOk(req, body?.pin)) return json(res, 403, { error: req.headers['cf-connecting-ip'] ? 'The admin page only works on the laptop or its Wi-Fi.' : 'Wrong PIN.' });
-      return json(res, 200, { staff: org.staff.map(({ id, name, role }) => ({ id, name, role })) });
+      return json(res, 200, { staff: everyone(org).map(({ id, name, step }) => ({ id, name, step: org.steps[step].name })) });
     }
     if (req.method === 'POST' && pathname === '/api/requests') {
       let body;
