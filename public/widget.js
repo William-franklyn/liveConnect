@@ -5,10 +5,10 @@
 (() => {
   const base = new URL(document.currentScript.src).origin;
   const LABEL = {
-    now: ['#3ddc97', 'A person is available now'],
-    backup: ['#3ddc97', 'On-call staff are available'],
-    busy: ['#c98a12', 'Our team is helping others'],
-    none: ['#8a9490', 'Nobody is available right now'],
+    now: ['#fff', 'A person is available now'],
+    backup: ['#fff', 'On-call staff are available'],
+    busy: ['#9a9a9a', 'Our team is helping others'],
+    none: ['#666', 'Nobody is available right now'],
   };
 
   const link = document.createElement('a');
@@ -17,7 +17,7 @@
   link.rel = 'noopener';
   Object.assign(link.style, {
     position: 'fixed', right: '20px', bottom: '20px', zIndex: 2147483000, display: 'block',
-    padding: '12px 18px', borderRadius: '18px', background: '#0c2a36', color: '#fff', textDecoration: 'none',
+    padding: '12px 18px', borderRadius: '18px', background: '#000', color: '#fff', textDecoration: 'none',
     font: '600 16px/1.35 system-ui, sans-serif', boxShadow: '0 4px 16px rgba(0,0,0,.22)',
   });
   const title = document.createElement('div');
