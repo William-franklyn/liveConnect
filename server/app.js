@@ -11,12 +11,13 @@ import QRCode from 'qrcode';
 import { openDb, syncStaff, checkOrg } from './db.js';
 import { Desk } from './desk.js';
 import { Hub } from './hub.js';
+import { activity } from './activity.js';
 import { createPusher } from './push.js';
 import { RateLimit, clientIp, isLocal, pinOk } from './safety.js';
 
 const PUBLIC = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.webp': 'image/webp', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
-const PAGES = { '/': 'index.html', '/help': 'help.html', '/admin': 'staff.html', '/staff': 'staff.html', '/join': 'staff.html', '/app': 'staff.html' };
+const PAGES = { '/': 'index.html', '/help': 'help.html', '/admin': 'staff.html', '/staff': 'staff.html', '/join': 'staff.html', '/app': 'staff.html', '/activity': 'activity.html' };
 const HEADERS = {
   'cache-control': 'no-cache',
   'x-content-type-options': 'nosniff',
@@ -68,6 +69,12 @@ export function createApp({ org, dbFile, newKeys = false, tls = null, iceServers
       } catch (err) {
         return json(res, 400, { error: err.message });
       }
+    }
+    // The owner's overview. Same rule as the admin page: PIN, and never from outside.
+    if (req.method === 'POST' && pathname === '/api/activity') {
+      const body = await readBody(req, 1024).then(JSON.parse).catch(() => null);
+      if (!pinOk(req, body?.pin)) return json(res, 403, { error: !isLocal(req) ? 'This page only works on the laptop or its Wi-Fi.' : 'Wrong PIN.' });
+      return json(res, 200, activity(db, org, { days: body.days === 7 ? 7 : 1 }));
     }
     // A phone types the short code from the dashboard and gets its own key.
     if (req.method === 'POST' && pathname === '/api/phone') {

@@ -128,6 +128,12 @@ The phone rings every 4 seconds until someone accepts. It also stops when you de
 
 After that every start gives the same address. Phones and customers do not need Tailscale. The laptop must stay on, so a real business needs a proper server. If you have another permanent address, use `npm start -- --url https://...`.
 
+## Activity: which rings were slow or missed
+
+`http://localhost:8080/activity` is for the owner or manager. It never makes a sound. It shows who is waiting right now, how long every ring took, who answered, who it rang for without an answer, and totals per person. A ring that waits 40 seconds or more is marked in red. Change `slowSeconds` in the settings file to use another limit. Customer names and messages are not shown.
+
+It uses the admin PIN and only opens on the laptop or its Wi-Fi.
+
 ## How a request moves
 
 ```mermaid
@@ -150,6 +156,7 @@ stateDiagram-v2
 | :--- | :--- |
 | `server/desk.js` | The rules: who can be asked, who wins, when to climb the chain |
 | `server/hub.js` | Live connections. Passes chat and call setup between the two people in a session |
+| `server/activity.js`, `public/activity.*` | The owner's overview of rings, read from the event history |
 | `server/tailscale.js`, `server/tunnel.js` | The two ways to get a public address |
 | `server/reach.js` | Waits until a new public link really works before showing it |
 | `server/push.js`, `public/sw.js` | Alerts on phones: sending them, and showing them on the phone |

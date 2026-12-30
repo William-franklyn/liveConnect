@@ -11,6 +11,7 @@ import { Desk } from '../server/desk.js';
 import { maskCards, clientIp, pinOk } from '../server/safety.js';
 import { findTailscale } from '../server/tailscale.js';
 import { linkState } from '../server/reach.js';
+import { activity } from '../server/activity.js';
 import { cleanSubscription } from '../server/push.js';
 import { summarize } from '../server/report.js';
 import { createNotifier, emailText, slackMessage } from '../server/notify.js';
@@ -650,4 +651,33 @@ test('phone: ringing stops on decline, and when the customer gives up', async (t
   assert.ok(after > rang);
   await wait(250);
   assert.equal(alerts.length, after);
+});
+
+test('activity: shows how long each ring took, who answered, and flags the slow and missed ones', () => {
+  const { db, desk } = rules();
+  const t = Date.now() - 600_000;
+  const first = desk.create({ ...ask, name: 'Asha Secret' }, t);
+  desk.accept(first.id, 'desk2', t + 12_000);
+  desk.finish(first.id, { by: 'staff', resolved: true, now: t + 60_000 });
+  const second = desk.create(ask, t + 100_000);
+  for (const s of [30, 90, 200]) desk.route(t + 100_000 + s * 1000);
+  const third = desk.create(ask, t + 550_000);
+  const a = activity(db, org, { now: t + 595_000 });
+  assert.deepEqual(a.rings.map((r) => [r.state, r.seconds, r.slow, r.by]), [['waiting', 45, true, null], ['missed', 90, true, null], ['answered', 12, false, 'Front Desk 2']]);
+  assert.deepEqual(a.totals, { rings: 3, answered: 1, missed: 1, left: 0, slow: 2, usualSeconds: 12 });
+  const one = a.people.find((p) => p.name === 'Front Desk 1');
+  assert.deepEqual([one.rang, one.answered, one.missed], [3, 0, 1], 'a faster colleague is not a miss');
+  assert.ok(!JSON.stringify(a).includes('Asha'));
+  desk.finish(third.id, { by: 'customer', now: t + 596_000 });
+  assert.equal(activity(db, org, { now: t + 597_000 }).totals.left, 1);
+  desk.retry(second.id, t + 598_000);
+  assert.equal(activity(db, org, { now: t + 599_000 }).rings[0].again, true);
+});
+
+test('activity: needs the PIN and never opens from a public address', async (t) => {
+  const { base } = await start(t);
+  const go = (pin, headers = {}) => fetch(`http://${base}/api/activity`, { method: 'POST', headers, body: JSON.stringify({ pin }) });
+  assert.equal((await go('0000')).status, 200);
+  assert.equal((await go('1111')).status, 403);
+  assert.equal((await go('0000', { 'x-forwarded-for': '1.2.3.4' })).status, 403);
 });

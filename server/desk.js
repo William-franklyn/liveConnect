@@ -257,6 +257,7 @@ export class Desk {
       .run(this.deadline(0, now), id, this.org.id).changes === 1;
     if (ok) {
       this.closeEscalation(id);
+      this.db.prepare('DELETE FROM offers WHERE request_id = ? AND declined = 0').run(id); // it rings again, so record who is asked again
       this.log('request.released', { requestId: id, staffId: req.assigned_to, detail: 'staff disconnected', now });
       this.route(now);
     }

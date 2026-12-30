@@ -34,6 +34,7 @@ async function admin(extra) {
   if (!res.ok) throw new Error(body.error);
   team = body.staff;
   drawTeam();
+  sessionStorage.setItem('pin', pin); // so the activity page does not ask again
   return body;
 }
 const problem = (err) => ($('signin-text').textContent = err instanceof TypeError ? 'Could not reach the server.' : err.message);
@@ -47,7 +48,7 @@ $('signin-form').onsubmit = async (e) => {
     $('signin-title').textContent = 'Who are you today?';
     $('signin-text').textContent = '';
     $('signin-form').hidden = true;
-    $('who').hidden = $('new-form').hidden = false;
+    $('who').hidden = $('new-form').hidden = $('to-activity').hidden = false;
   } catch (err) {
     $('pin').value = '';
     problem(err);
@@ -113,7 +114,7 @@ function signIn(login) {
       $('signin-text').textContent = code === 4001 ? 'Your dashboard was opened on another screen.' : 'That sign-in was not accepted.';
       $('signin-title').textContent = 'Staff sign in';
       $('signin-form').hidden = false;
-      $('who').hidden = $('new-form').hidden = true;
+      $('who').hidden = $('new-form').hidden = $('to-activity').hidden = true;
       sessionStorage.removeItem('login');
     },
     onMessage: (m) => {
@@ -471,7 +472,7 @@ $('alerts-test').onclick = () => {
 
 function appSignIn(title, text) {
   $('page').hidden = $('signin').hidden = false;
-  $('board').hidden = $('signin-form').hidden = $('who').hidden = $('new-form').hidden = true;
+  $('board').hidden = $('signin-form').hidden = $('who').hidden = $('new-form').hidden = $('to-activity').hidden = true;
   $('signin-title').textContent = title;
   $('signin-text').textContent = text;
   // "standalone" exists only on iPhone and iPad. false = still inside Safari.

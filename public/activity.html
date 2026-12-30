@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#ffffff">
+<title>Activity</title>
+<link rel="preload" href="/fonts/onest-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="icon" href="/logo.svg">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<div class="staff">
+  <main id="signin" class="center" hidden>
+    <img src="/logo.svg" alt="" width="48" height="48">
+    <h1>Activity</h1>
+    <p id="signin-text" role="status">Enter the admin PIN.</p>
+    <form id="pin-form"><input id="pin" type="password" inputmode="numeric" maxlength="4" autocomplete="off" aria-label="Admin PIN"><button class="primary wide">Continue</button></form>
+  </main>
+  <div id="report" hidden>
+    <header class="bar"><img src="/logo.svg" alt="" width="30" height="30"><strong>Activity</strong><a href="/admin" class="button bar-link">Staff page</a></header>
+    <p id="lost" class="strip" hidden>Not updating. liveConnect cannot be reached.</p>
+    <main class="activity">
+      <section id="live" hidden></section>
+      <section>
+        <div id="period" role="group" aria-label="Period"><button data-days="1">Last 24 hours</button><button data-days="7">Last 7 days</button></div>
+        <dl id="totals"></dl>
+      </section>
+      <section><h2>Rings</h2><ol id="rings"></ol></section>
+      <section id="team"><h2>Staff</h2><div class="scroll"><table><thead><tr><th>Name</th><th>Rang</th><th>Answered</th><th>Declined</th><th>Missed</th></tr></thead><tbody id="people"></tbody></table></div><p id="team-note" class="fine"></p></section>
+    </main>
+  </div>
+</div>
+<script src="/backdrop.js" type="module"></script>
+<script src="/activity.js" type="module"></script>
+</body>
+</html>
