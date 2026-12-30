@@ -9,6 +9,7 @@ import { createApp } from '../server/app.js';
 import { openDb, syncStaff, checkOrg, everyone, hash } from '../server/db.js';
 import { Desk } from '../server/desk.js';
 import { maskCards, clientIp, pinOk } from '../server/safety.js';
+import { findTailscale } from '../server/tailscale.js';
 import { linkState } from '../server/reach.js';
 import { cleanSubscription } from '../server/push.js';
 import { summarize } from '../server/report.js';
@@ -601,6 +602,13 @@ test('public link: shown only once it exists, and a Wi-Fi that hides it is notic
   assert.equal(localAsked, 1);
   assert.equal(await linkState('a.test', { sleep, exists: async () => true, local: async () => { throw new Error('ENOTFOUND'); } }), 'blocked');
   assert.equal(await linkState('a.test', { sleep, exists: async () => { throw new Error('offline'); }, local: async () => {} }), 'unknown');
+});
+
+test('permanent address: used only when Tailscale is there and signed in', async () => {
+  const says = (state) => async (file) => { if (file !== 'tailscale') throw new Error('missing'); return JSON.stringify({ BackendState: state }); };
+  assert.equal(await findTailscale(says('Running')), 'tailscale');
+  assert.equal(await findTailscale(says('NeedsLogin')), null);
+  assert.equal(await findTailscale(async () => { throw new Error('missing'); }), null);
 });
 
 test('sign-in list: a typed name joins a team, survives a restart, is not doubled, and can be removed', () => {

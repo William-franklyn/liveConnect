@@ -487,6 +487,15 @@ const VIEW = `
   </aside>`;
 
 // One WebSocket that signs in, reconnects by itself, and stops when told to.
+// Our server always answers in JSON. Anything else is an error page from the
+// company that carries the public link, which means that link is no longer alive.
+export async function readJson(res) {
+  const text = await res.text();
+  try { return JSON.parse(text); } catch {
+    throw new Error(`This address no longer reaches liveConnect (${res.status}). It was probably restarted with a new address. Scan the newest code.`);
+  }
+}
+
 export function connect(hello, { onMessage, onLink, onRelink, onDenied }) {
   let ws;
   let tries = 0;

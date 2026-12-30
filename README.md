@@ -118,7 +118,15 @@ The phone rings up to three times, 10 seconds apart, until someone accepts. Turn
 
 **A free alert cannot ring through silent mode.** Only an app from the App Store or a real phone call can.
 
-**The address must stay the same.** The app and its alerts belong to one address, and `--online` gives a new one every start, so it is only good for a test. For a free permanent address, install [Tailscale](https://tailscale.com/docs/features/tailscale-funnel), run `tailscale funnel 8080` in one window, and start liveConnect in another with the address it prints: `npm start -- --url https://your-laptop.your-name.ts.net`. The laptop must stay on. A real business needs a proper server.
+**The address must stay the same.** The app and its alerts belong to one address. Without the setup below, `--online` uses a Cloudflare test link: it changes at every start, so the app must be added again, and since December 2026 new links can take [2 to 14 minutes or more](https://github.com/cloudflare/cloudflared/issues/1835) to work.
+
+### A free address that never changes (do this once)
+
+1. Install [Tailscale](https://tailscale.com/download) on the laptop and sign in.
+2. Run `npm start -- --online`. liveConnect notices Tailscale and uses it by itself.
+3. The first time, the terminal shows a page to open. Allow public links there. The very first link can take up to 10 minutes.
+
+After that every start gives the same address. Phones and customers do not need Tailscale. The laptop must stay on, so a real business needs a proper server. If you have another permanent address, use `npm start -- --url https://...`.
 
 ## How a request moves
 
@@ -142,6 +150,7 @@ stateDiagram-v2
 | :--- | :--- |
 | `server/desk.js` | The rules: who can be asked, who wins, when to climb the chain |
 | `server/hub.js` | Live connections. Passes chat and call setup between the two people in a session |
+| `server/tailscale.js`, `server/tunnel.js` | The two ways to get a public address |
 | `server/reach.js` | Waits until a new public link really works before showing it |
 | `server/push.js`, `public/sw.js` | Alerts on phones: sending them, and showing them on the phone |
 | `server/notify.js` | Sends escalation links by email and Slack |

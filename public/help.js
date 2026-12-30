@@ -1,5 +1,5 @@
 // help.js : the customer's page.
-import { Call, connect } from '/call.js';
+import { Call, connect, readJson } from '/call.js';
 
 const $ = (id) => document.getElementById(id);
 const show = (id) => {
@@ -52,7 +52,7 @@ $('ask-form').onsubmit = async (e) => {
       method: 'POST', headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ category: $('ask-form').elements.category.value, description: $('description').value, name: $('name').value, bookingRef: $('booking').value }),
     });
-    const body = await res.json();
+    const body = await readJson(res);
     if (!res.ok) throw new Error(body.error);
     sessionStorage.setItem('request', body.token); // survives a page refresh, gone when the tab closes
     begin(body.token);

@@ -1,5 +1,6 @@
-// sw.js : a small script the phone keeps running for us while liveConnect is
-// closed. It shows alerts and opens the app when one is tapped. Nothing else.
+// sw.js : a small script the phone keeps for us while liveConnect is closed. It
+// shows alerts, opens the app when one is tapped, and explains it when the app
+// cannot reach liveConnect. It keeps no copies of pages, so updates show at once.
 
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
@@ -17,4 +18,14 @@ self.addEventListener('notificationclick', (e) => {
     const open = (await self.clients.matchAll({ type: 'window', includeUncontrolled: true })).find((c) => new URL(c.url).pathname === '/app');
     return open ? open.focus() : self.clients.openWindow('/app');
   })());
+});
+
+const LOST = `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>liveConnect</title>
+<style>body{margin:0;min-height:100dvh;display:grid;place-content:center;gap:14px;padding:28px;box-sizing:border-box;background:#000;color:#fff;font:17px/1.5 system-ui;text-align:center}h1{margin:0;font-size:26px}p{margin:0;color:#c4c4c4}button{justify-self:center;margin-top:10px;min-height:50px;padding:0 26px;border:0;border-radius:14px;background:#fff;color:#000;font:600 17px system-ui}</style>
+<h1>Cannot reach liveConnect</h1><p>Check your internet. If liveConnect was restarted with a new address, remove this app and scan the new code.</p><button onclick="location.reload()">Try again</button></html>`;
+self.addEventListener('fetch', (e) => {
+  if (e.request.mode !== 'navigate' || new URL(e.request.url).pathname !== '/app') return;
+  const lost = () => new Response(LOST, { status: 503, headers: { 'content-type': 'text/html; charset=utf-8' } });
+  // 502 and above come from the company that carries the link, not from us.
+  e.respondWith(fetch(e.request).then((res) => (res.status >= 502 ? lost() : res), lost));
 });

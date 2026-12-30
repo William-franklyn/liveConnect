@@ -154,7 +154,6 @@ legend { padding: 0; margin-bottom: 10px; }
   .guest #ask { margin-top: 0; }
   .guest .intro { min-height: calc(47vh - 68px); min-height: calc(47svh - 68px); align-content: end; }
   .guest .center, #signin, #join { margin-top: 36vh; margin-top: 36svh; }
-  .staff #signin { margin-top: 42svh; }
   .desk { margin: 14px auto 24px; gap: 12px; }
   .desk aside { gap: 12px; }
 }
@@ -323,3 +322,11 @@ dialog form { display: grid; gap: 10px; margin-top: 20px; }
 #who > div { display: flex; align-items: center; gap: 8px; }
 #who > div > button:first-child { flex: 1; min-width: 0; }
 #who .remove { flex: none; display: inline-block; width: auto; padding: 0 10px; border-color: transparent; font-size: 14px; }
+
+/* ---------- sign-in and invitation cards sit in the middle of a phone ---------- */
+@media (max-width: 899px) {
+  .staff:has(#signin:not([hidden])), .staff:has(#join:not([hidden])) { display: grid; min-height: 100vh; min-height: 100dvh; padding: max(20px, env(safe-area-inset-top)) 0 max(20px, env(safe-area-inset-bottom)); }
+  .staff #signin, .staff #join { margin: auto; }
+  body:has(#signin:not([hidden])) #backdrop, body:has(#join:not([hidden])) #backdrop { bottom: 0; height: auto; }
+  body:has(#signin:not([hidden])) #backdrop::after, body:has(#join:not([hidden])) #backdrop::after { background: #0000004d; }
+}

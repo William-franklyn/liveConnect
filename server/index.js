@@ -13,6 +13,7 @@ import { createNotifier } from './notify.js';
 import { getCertificate } from './tls.js';
 import { listInterfaces } from './net-utils.js';
 import { startTunnel, INSTALL_HELP } from './tunnel.js';
+import { findTailscale, startFunnel } from './tailscale.js';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const { values: args } = parseArgs({
@@ -79,31 +80,60 @@ app.server.listen(port, () => {
     for (const k of app.issuedKeys) console.log(`    ${k.name.padEnd(16)} /staff#key=${k.key}`);
   }
   const [wifi] = listInterfaces();
-  if (args.url) showLinks(`${fixed}/help`, 'Your permanent address. Keep the program that provides it running.', true);
-  else if (args.online) {
-    app.setCustomerUrl('', { note: 'Getting your public link ready. This takes up to a minute.' });
-    console.log('\n  Getting your public link. This takes a few seconds.');
-  }
-  else if (wifi) showLinks(`https://${wifi.ip}:${securePort}/help`, 'Same Wi-Fi only. Accept the one-time warning.');
-  else showLinks(`http://localhost:${port}/help`, 'No Wi-Fi found, so this only works on this laptop.');
+  if (fixed) return showLinks(`${fixed}/help`, 'Your permanent address. Keep the program that provides it running.', true);
+  // The Wi-Fi link works at once. With --online the public one replaces it later.
+  const soon = args.online ? 'The public link is on its way. Until then this code works on the same Wi-Fi.' : '';
+  if (wifi) showLinks(`https://${wifi.ip}:${securePort}/help`, 'Same Wi-Fi only. Accept the one-time warning.', false, soon);
+  else showLinks(`http://localhost:${port}/help`, 'No Wi-Fi found, so this only works on this laptop.', false, soon);
+  if (args.online) goOnline();
 });
 app.secureServer.listen(securePort);
 
 let tunnel = null;
-if (args.online && !fixed) {
+let stopping = false;
+const online = (url, state, ok) => {
+  const problem = state === 'blocked' ? 'This Wi-Fi does not find the public link. On the phone, use mobile data or change its Wi-Fi DNS to 1.1.1.1.'
+    : state === 'unknown' ? 'The public link never became ready. Stop and start again.' : '';
+  if (!stopping) return showLinks(`${url}/help`, problem || ok, true, problem);
+};
+
+async function goOnline() {
+  const file = await findTailscale();
+  if (!file) return useCloudflare();
+  console.log('  Getting your permanent address from Tailscale.');
+  tunnel = startFunnel(file, port, {
+    onApprove: (page) => console.log(`\n  One time only: allow public links for this laptop. Open this page:\n  ${page}\n`),
+    onUrl: async (url) => online(url, await linkState(new URL(url).hostname), 'Ready. This address stays the same every time.'),
+    onExit: (why, worked) => {
+      if (stopping) return;
+      console.log(`  Tailscale stopped: ${why}`);
+      if (!worked) useCloudflare();
+    },
+  });
+}
+
+function useCloudflare() {
+  console.log('  Getting a public link from Cloudflare.');
   tunnel = startTunnel(port, {
     onUrl: async (url) => {
-      console.log('  Got it. Waiting until the internet knows the new address, up to a minute.');
+      console.log('  Got it. Cloudflare is slow to publish new links at the moment. It can take 2 to 20 minutes.');
+      console.log('  Do not restart, because a new link starts the wait again.');
+      console.log('  For an address that never changes and has no wait, see "Alerts on phones" in the README.\n');
+      const began = Date.now();
+      const clock = setInterval(() => console.log(`  Still waiting, ${Math.round((Date.now() - began) / 60_000)} min.`), 120_000);
       const state = await linkState(new URL(url).hostname);
-      const problem = state === 'blocked' ? 'This Wi-Fi does not find the link. On the phone, use mobile data or change its Wi-Fi DNS to 1.1.1.1.'
-        : state === 'unknown' ? 'The link may not be ready yet. Wait a minute before you scan.' : '';
-      showLinks(`${url}/help`, problem || 'Ready. Works from anywhere.', true, problem);
+      clearInterval(clock);
+      online(url, state, 'Ready. Works from anywhere until you stop.');
     },
-    onExit: (err) => { if (!err) return; app.setCustomerUrl('', { note: 'The public link stopped. Look at the terminal for the reason.' }); console.log(err.code === 'ENOENT' ? INSTALL_HELP : `  Public link stopped: ${err.message}`); },
+    onExit: (err) => {
+      if (stopping || !err) return;
+      console.log(err.code === 'ENOENT' ? INSTALL_HELP : `  Public link stopped: ${err.message}`);
+    },
   });
 }
 
 process.on('SIGINT', async () => {
+  stopping = true;
   tunnel?.kill();
   await app.close();
   process.exit(0);

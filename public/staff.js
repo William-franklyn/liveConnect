@@ -1,5 +1,5 @@
 // staff.js : the dashboard for front desk and backup staff.
-import { Call, connect, initials } from '/call.js';
+import { Call, connect, initials, readJson } from '/call.js';
 
 const $ = (id) => document.getElementById(id);
 let link = null;
@@ -30,7 +30,7 @@ let pin = '';
 let team = [];
 async function admin(extra) {
   const res = await fetch('/api/admin', { method: 'POST', body: JSON.stringify({ pin, ...extra }) });
-  const body = await res.json();
+  const body = await readJson(res);
   if (!res.ok) throw new Error(body.error);
   team = body.staff;
   drawTeam();
@@ -410,7 +410,7 @@ $('join-leave').onclick = () => link.send({ type: 'leave' });
 function drawPhone() {
   const { me } = state;
   $('phone').hidden = isApp || !!me.byLink;
-  $('phone-text').textContent = !appUrl ? note || 'This needs a public address. Stop liveConnect and start it with: npm start -- --online' : me.canRing ? 'Your phone is connected and will ring when someone needs help.' : 'Your phone can ring when someone needs help, even with the app closed.';
+  $('phone-text').textContent = !appUrl ? (note ? 'Ready as soon as the public link is. You can leave this page open.' : '') || 'This needs a public address. Stop liveConnect and start it with: npm start -- --online' : me.canRing ? 'Your phone is connected and will ring when someone needs help.' : 'Your phone can ring when someone needs help, even with the app closed.';
   $('phone-connect').hidden = !appUrl;
   $('phone-connect').textContent = me.canRing ? 'Connect another phone' : 'Connect my phone';
   if (!appUrl) showSteps(false);
@@ -432,11 +432,16 @@ function showSteps(yes) {
 }
 $('phone-close').onclick = () => showSteps(false);
 
+// Safari is strict about this key, so hand it over as raw bytes, not as text.
+const keyBytes = (key) => Uint8Array.from(atob(key.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
+
 let asking = false;
 $('alerts-on').onclick = async () => {
   asking = true;
   const say = (text) => ($('alerts-text').textContent = text);
   try {
+    if (!pushKey) await loadInvite();
+    if (!pushKey) return say('Could not reach the server. Try again in a moment.');
     if (!('serviceWorker' in navigator) || !window.PushManager) return say('This browser cannot receive alerts. On an iPhone, open liveConnect from the home screen icon.');
     if ((await Notification.requestPermission()) !== 'granted') return say('Alerts are blocked. Allow notifications for liveConnect in your phone settings, then try again.');
     say('Turning on.');
@@ -444,7 +449,7 @@ $('alerts-on').onclick = async () => {
     const worker = await navigator.serviceWorker.ready;
     const old = await worker.pushManager.getSubscription();
     if (old) await old.unsubscribe(); // it may belong to an earlier key
-    const sub = await worker.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: pushKey });
+    const sub = await worker.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(pushKey) });
     asking = false;
     link.send({ type: 'phone_push', subscription: sub.toJSON() });
   } catch (err) {
@@ -480,7 +485,7 @@ $('code-form').onsubmit = async (e) => {
   e.preventDefault();
   try {
     const res = await fetch('/api/phone', { method: 'POST', body: JSON.stringify({ code: $('code').value.replace(/\D/g, '') }) });
-    const body = await res.json();
+    const body = await readJson(res);
     if (!res.ok) throw new Error(body.error);
     localStorage.setItem('phone', body.key);
     signIn({ staffKey: body.key });
@@ -495,6 +500,7 @@ document.addEventListener('visibilitychange', () => {
   else if (isApp && link && Date.now() - hiddenAt > 3000) link.refresh();
 });
 
+if (isApp) navigator.serviceWorker?.register('/sw.js').catch(() => {});
 const saved = isApp ? (localStorage.getItem('phone') ? { staffKey: localStorage.getItem('phone') } : null) : JSON.parse(sessionStorage.getItem('login') || 'null');
 if (saved) signIn(saved);
 else if (isApp) startApp();
