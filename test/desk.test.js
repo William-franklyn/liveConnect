@@ -540,20 +540,23 @@ async function withPhone(t, { result = async () => 'sent' } = {}) {
 }
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
-test('phone: a closed app still rings, at most three times, and opening it lets them accept', async (t) => {
+test('phone: a closed app keeps ringing until someone accepts, and opening it lets them accept', async (t) => {
   const { app, base, socket, phone, alerts, key, customer } = await withPhone(t);
   phone.terminate();
   await wait(50);
   assert.equal(app.desk.availability(), 'phone', 'we never claim a person is here when only a phone is');
   const c = await customer();
   await wait(400);
-  assert.equal(alerts.length, 3);
+  assert.ok(alerts.length >= 5, `rang ${alerts.length} times`);
   assert.equal(alerts[0].body, 'A problem with my room. Tap to answer.');
   assert.ok(!JSON.stringify(alerts).includes('Asha') && !JSON.stringify(alerts).includes('hot water'), 'locked screens show only the topic');
   const back = await socket({ staffKey: key });
   await back.until((m) => m.offers?.length);
   back.tell({ type: 'accept', id: c.id });
   await c.until((m) => m.helper === 'Front Desk 1');
+  const rang = alerts.length;
+  await wait(250);
+  assert.equal(alerts.length, rang, 'silent the moment someone accepts');
   assert.ok(base);
 });
 
@@ -628,4 +631,23 @@ test('sign-in list: a typed name joins a team, survives a restart, is not double
   desk.removePerson(id);
   desk.removePerson('desk1');
   assert.deepEqual(desk.team().map((s) => s.id), ['desk1', 'desk2', 'backup1']);
+});
+
+test('phone: ringing stops on decline, and when the customer gives up', async (t) => {
+  const { phone, alerts, customer } = await withPhone(t);
+  const c = await customer();
+  await phone.until((m) => m.offers?.length);
+  phone.tell({ type: 'decline', id: c.id });
+  await wait(60);
+  const rang = alerts.length;
+  await wait(250);
+  assert.equal(alerts.length, rang);
+  const d = await customer();
+  await wait(150);
+  d.tell({ type: 'leave' });
+  await wait(60);
+  const after = alerts.length;
+  assert.ok(after > rang);
+  await wait(250);
+  assert.equal(alerts.length, after);
 });

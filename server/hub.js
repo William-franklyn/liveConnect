@@ -14,7 +14,7 @@ const REPLACED = 4001; // opened somewhere else
 const DENIED = 4003; // bad key or token
 
 export class Hub {
-  constructor(desk, { iceServers = [], tickMs = 1000, customerGraceMs = 45000, staffGraceMs = 30000, returnMs = 8000, notify = {}, pusher = null, ringMs = 10000, testMs = 5000, linkBase = () => '' } = {}) {
+  constructor(desk, { iceServers = [], tickMs = 1000, customerGraceMs = 45000, staffGraceMs = 30000, returnMs = 8000, notify = {}, pusher = null, ringMs = 4000, testMs = 5000, linkBase = () => '' } = {}) {
     this.desk = desk;
     this.iceServers = iceServers;
     this.customerGraceMs = customerGraceMs;
@@ -29,7 +29,7 @@ export class Hub {
     this.pusher = pusher;
     this.ringMs = ringMs;
     this.testMs = testMs;
-    this.rung = new Map(); // "request id:staff id" -> how often their phone rang, and when
+    this.rung = new Map(); // "request id:staff id" -> when their phone last rang
     this.codes = new Map(); // short code -> who it connects a phone for. Only in memory.
     this.linkBase = linkBase;
     this.askLimit = new RateLimit(5, 10 * 60_000); // so nobody's inbox gets flooded
@@ -176,7 +176,9 @@ export class Hub {
     const result = await this.pusher.send(JSON.parse(push), message, options);
     if (result === 'gone' && this.wss && !this.closed && this.desk.phone(phone.key_hash)?.push === push) this.desk.setPush(phone.key_hash, null);
   }
-  // Ring everyone who may answer, three times at most, until someone accepts.
+  // Ring everyone who may answer, again and again, until someone accepts. It also
+  // stops when they decline or switch off, and when the customer leaves or the
+  // last step runs out of time.
   // Only the topic is sent, because alerts show on a locked screen.
   ring(now) {
     const waiting = this.desk.openRequests().filter((r) => r.state === 'routing');
@@ -185,10 +187,9 @@ export class Hub {
       for (const s of this.desk.eligible(r)) {
         const key = `${r.id}:${s.id}`;
         still.add(key);
-        const last = this.rung.get(key) || { times: 0, at: 0 };
-        if (last.times >= 3 || now - last.at < this.ringMs) continue;
-        this.rung.set(key, { times: last.times + 1, at: now });
-        for (const phone of this.desk.ringable(s.id)) this.sendTo(phone, { title: 'Someone needs help', body: `${this.desk.org.categories[r.category] || r.category}. Tap to answer.`, tag: r.id }, { topic: r.id.replace(/-/g, '') });
+        if (now - (this.rung.get(key) || 0) < this.ringMs) continue;
+        this.rung.set(key, now);
+        for (const phone of this.desk.ringable(s.id)) this.sendTo(phone, { title: 'Someone needs help', body: `${this.desk.org.categories[r.category] || r.category}. Tap to answer.`, tag: r.id }, { seconds: 10, topic: r.id.replace(/-/g, '') });
       }
     }
     for (const key of this.rung.keys()) if (!still.has(key)) this.rung.delete(key);

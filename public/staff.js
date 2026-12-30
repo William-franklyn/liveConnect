@@ -168,6 +168,7 @@ function update(s) {
   $('opt-in').hidden = !me.mustAgree;
   $('toggle-opt-in').textContent = me.optedIn ? 'Stop being on call' : 'I agree, add me';
   $('toggle-opt-in').className = me.optedIn ? '' : 'primary';
+  clearAlerts();
   $('count').textContent = s.offers.length || '';
   drawOffers();
   const fresh = s.offers.filter((o) => !known.has(o.id));
@@ -227,6 +228,8 @@ function drawOffers() {
   }));
 }
 setInterval(() => { if (state?.offers.length) drawOffers(); }, 1000);
+// Keep sounding until someone accepts, just like the phone does.
+setInterval(() => { if (state?.offers.length && !$('board').hidden) ding(); }, 3000);
 
 function el(tag, text = '', cls = '') {
   const n = document.createElement(tag);
@@ -236,7 +239,7 @@ function el(tag, text = '', cls = '') {
 }
 
 let audio;
-function alertStaff(category) {
+function ding() {
   if (audio) {
     const osc = audio.createOscillator();
     const gain = audio.createGain();
@@ -247,6 +250,9 @@ function alertStaff(category) {
     osc.start();
     osc.stop(audio.currentTime + 0.7);
   }
+}
+function alertStaff(category) {
+  ding();
   // Only the category: notifications can show on a locked screen.
   try {
     if (document.hidden && Notification.permission === 'granted') new Notification('Someone needs help', { body: category, tag: 'request' });
@@ -493,6 +499,12 @@ $('code-form').onsubmit = async (e) => {
     $('signin-text').textContent = err instanceof TypeError ? 'Could not reach the server.' : err.message;
   }
 };
+// Once nobody is waiting, or the app is open, old alerts only confuse.
+async function clearAlerts() {
+  if (!isApp || document.hidden) return;
+  const worker = await navigator.serviceWorker?.getRegistration();
+  for (const n of (await worker?.getNotifications?.()) || []) if (n.tag !== 'test') n.close();
+}
 // Coming back to the app, for example by tapping an alert: connect again at once.
 let hiddenAt = 0;
 document.addEventListener('visibilitychange', () => {
