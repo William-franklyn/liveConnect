@@ -13,7 +13,8 @@
   --line: #d3e0e4;
   --live: #3ddc97;      /* only ever means "a person is there" */
   --stop: #d3293d;
-  --app-h: 100dvh;
+  --app-h: 100dvh;      /* call.js keeps these two equal to what is really visible */
+  --app-top: 0px;
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
@@ -127,7 +128,7 @@ legend { padding: 0; margin-bottom: 10px; }
 
 /* ---------- the call. It always fits the screen exactly: nothing to scroll to ---------- */
 body.in-call { overflow: hidden; background: var(--deep); }
-#call { position: fixed; inset: 0 0 auto; height: var(--app-h); display: flex; background: var(--deep); color: #fff; }
+#call { position: fixed; inset: var(--app-top) 0 auto; height: var(--app-h); display: flex; background: var(--deep); color: #fff; }
 .call-main { position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; padding: env(safe-area-inset-top) 12px env(safe-area-inset-bottom); }
 .call-top { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 6px; }
 .call-top div { min-width: 0; }
@@ -194,7 +195,10 @@ body.in-call { overflow: hidden; background: var(--deep); }
   .chat-open .dock, .chat-open .float { display: none; }
   .chat-open .panel { flex: 1; border-radius: 24px 24px 0 0; }
 }
-/* Phone with the keyboard open: only the conversation. */
+/* Behind the chat, so a keyboard that is still sliding never shows dark page. */
+@media (max-width: 899px) { body.in-call:has(.chat-open) { background: #fff; } }
+.keyboard #chat-form { padding-bottom: 12px; }
+@media (max-width: 899px) { .chat-open.short .call-main { display: none; } .chat-open.short .panel { border-radius: 0; } }
 @media (max-width: 899px) and (max-height: 480px) { .ctl span { display: none; } .ctl i { width: 46px; height: 46px; } }
 
 dialog { width: min(390px, 100% - 32px); padding: 26px; border: 0; border-radius: 24px; color: var(--deep); box-shadow: 0 30px 80px #0009; }

@@ -26,6 +26,7 @@ export class Call {
     $('btn-unmute').onclick = () => { $('remote-audio').play(); $('btn-unmute').hidden = true; };
 
     $('btn-chat').onclick = () => this.openChat(!this.chatOpen);
+    $('chat-peek').onclick = () => this.openChat(true);
     $('chat-close').onclick = () => this.openChat(false);
     $('chat-form').onsubmit = (e) => {
       e.preventDefault();
@@ -40,12 +41,46 @@ export class Call {
     new ResizeObserver(() => this.layout()).observe($('stage'));
     // Keep the newest message in view when the keyboard squeezes the chat.
     new ResizeObserver(() => ($('chat-scroll').scrollTop = $('chat-scroll').scrollHeight)).observe($('chat-scroll'));
-    // When a phone keyboard opens, only the visible part of the screen shrinks.
-    // Following it keeps the message box above the keyboard.
-    const fit = () => document.documentElement.style.setProperty('--app-h', `${window.visualViewport?.height ?? innerHeight}px`);
-    window.visualViewport?.addEventListener('resize', fit);
-    fit();
+    this.followKeyboard();
     setInterval(() => this.clock(), 1000);
+  }
+
+  // A phone keyboard does two things: it shrinks the part of the page you can
+  // see, and on iPhone it also slides that part down the page. The call screen
+  // has to follow both the height and the slide. Following only the height left
+  // the message box above the visible part, with bare background below it.
+  followKeyboard() {
+    const view = window.visualViewport;
+    const root = document.documentElement;
+    const fit = () => {
+      if (view && view.scale > 1.01) return; // the person zoomed in, leave it alone
+      const height = view?.height ?? innerHeight;
+      root.style.setProperty('--app-h', `${height}px`);
+      root.style.setProperty('--app-top', `${view?.offsetTop ?? 0}px`);
+      $('call').classList.toggle('keyboard', innerHeight - height > 120);
+      $('call').classList.toggle('short', height < 360);
+    };
+    view?.addEventListener('resize', fit);
+    view?.addEventListener('scroll', fit);
+    window.addEventListener('resize', fit);
+    fit();
+
+    // Some phones report the final size late, so check again while it animates.
+    const settle = () => { for (const ms of [50, 150, 300, 500, 800]) setTimeout(fit, ms); };
+    $('chat-input').addEventListener('focus', settle);
+    $('chat-input').addEventListener('blur', settle);
+
+    // Tapping Send must not close the keyboard between two messages.
+    $('chat-form').querySelector('button').addEventListener('pointerdown', (e) => e.preventDefault());
+
+    // A finger on the video or the header must not drag the whole call away.
+    // Only a chat that is long enough to scroll may scroll.
+    $('call').addEventListener('touchmove', (e) => {
+      if (e.touches.length > 1) return;
+      const chat = $('chat-scroll');
+      if (chat.contains(e.target) && chat.scrollHeight > chat.clientHeight) return;
+      if (e.cancelable) e.preventDefault();
+    }, { passive: false });
   }
 
   setPeer(name, online) {
