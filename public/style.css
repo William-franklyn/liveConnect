@@ -132,7 +132,7 @@ legend { padding: 0; margin-bottom: 10px; }
 #backdrop { position: fixed; inset: 0; z-index: -1; background: #1a1a1a; overflow: hidden; }
 #backdrop img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 #backdrop::after { content: ""; position: absolute; inset: 0; background: linear-gradient(#0009, #0000 26%); }
-.in-call #backdrop { display: none; }
+
 .guest .bar, .guest .intro { color: #fff; text-shadow: 0 1px 3px #000000b3, 0 2px 22px #000000b3; }
 #city { margin-left: auto; font-size: 15px; }
 .guest .presence::before { background: transparent; border-color: #fff; }
@@ -293,3 +293,12 @@ dialog form { display: grid; gap: 10px; margin-top: 20px; }
 #code { text-align: center; font-size: 28px; font-weight: 600; letter-spacing: .2em; }
 #phone-steps { display: grid; gap: 12px; }
 #phone-code { font-size: 34px; font-weight: 650; letter-spacing: .08em; }
+
+/* ---------- the city behind a call. To go back to plain black, delete this block and uncomment the last line ---------- */
+.in-call #backdrop { bottom: 0; height: auto; }
+.in-call #backdrop::after { background: linear-gradient(#000000b8, #00000059 22%, #00000059 74%, #000000c4); }
+.in-call #call { background: none; }
+.in-call #call-status, .in-call #call-time { color: #e4e4e4; }
+/* Chat open on a phone: only the top half, so nothing shows under the keyboard. */
+@media (max-width: 899px) { .in-call:has(.chat-open) #backdrop { bottom: auto; height: 45vh; } }
+/* .in-call #backdrop { display: none; } */
