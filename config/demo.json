@@ -1,7 +1,7 @@
 {
   "id": "demo",
   "name": "liveConnect",
-  "referenceLabel": "Order or account number",
+  "referenceLabel": "Order number",
   "demo": {
     "title": "Your company website",
     "text": "This page stands in for any company's website. The button in the corner is the only part a company adds."
