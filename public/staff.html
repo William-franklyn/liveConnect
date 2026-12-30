@@ -18,6 +18,19 @@
     <div id="who" hidden></div>
   </main>
 
+  <main id="join" class="center" hidden>
+    <p id="join-brand" class="fine"></p>
+    <h1 id="join-title"></h1>
+    <p id="join-text"></p>
+    <blockquote id="join-note" hidden></blockquote>
+    <form id="join-form" hidden>
+      <label id="join-name-label">Your first name<input id="join-name" maxlength="30" autocomplete="given-name"></label>
+      <button class="primary wide">Join</button>
+    </form>
+    <div id="join-chat" hidden></div>
+    <button id="join-leave" hidden>I can't help after all</button>
+  </main>
+
   <div id="board" hidden>
     <header class="bar">
       <img src="/logo.svg" alt="" width="30" height="30"><strong id="org"></strong>
@@ -53,8 +66,27 @@
 
 <section id="call" hidden></section>
 <div id="request" hidden>
-  <strong id="request-what"></strong><p id="request-text"></p><p id="request-ref"></p><p id="request-trail"></p>
+  <strong id="request-what"></strong><p id="request-text"></p><p id="request-ref"></p><p id="request-trail"></p><p id="request-handover"></p>
 </div>
+<dialog id="esc-dialog">
+  <form id="esc-form" method="dialog">
+    <h2>Ask for help</h2>
+    <p>The customer does not see this. You stay in the call until you hand over.</p>
+    <label>What do you need help with?<textarea id="esc-note" maxlength="500" rows="3" placeholder="Cannot log in. Reset the password twice already."></textarea></label>
+    <fieldset><legend>Who should get it?</legend><div id="esc-people"></div></fieldset>
+    <p id="esc-error" class="error" role="alert"></p>
+    <button type="button" id="esc-send" class="primary">Send to everyone selected</button>
+    <button>Close</button>
+  </form>
+  <form id="esc-status" method="dialog" hidden>
+    <h2 id="esc-title"></h2>
+    <p id="esc-sent-note"></p>
+    <ul id="esc-list"></ul>
+    <button type="button" id="esc-cancel">Stop asking</button>
+    <button class="primary">Back to the call</button>
+  </form>
+</dialog>
+<p id="toast" role="status" hidden></p>
 <dialog id="end-dialog">
   <h2>Did you solve it?</h2>
   <p>This closes the session for both of you.</p>

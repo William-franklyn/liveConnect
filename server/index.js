@@ -1,5 +1,5 @@
 // index.js
-// Starts liveConnect:  npm start -- [--port 8080] [--online] [--new-keys] [--config config/hotel.json]
+// Starts liveConnect:  npm start -- [--port 8080] [--online] [--new-keys] [--config config/demo.json]
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import QRCode from 'qrcode';
 import { createApp } from './app.js';
 import { ADMIN_PIN } from './safety.js';
+import { createNotifier } from './notify.js';
 import { getCertificate } from './tls.js';
 import { listInterfaces } from './net-utils.js';
 import { startTunnel, INSTALL_HELP } from './tunnel.js';
@@ -17,7 +18,7 @@ const { values: args } = parseArgs({
   options: {
     port: { type: 'string', default: '8080' },
     'https-port': { type: 'string', default: '8443' },
-    config: { type: 'string', default: path.join(ROOT, 'config', 'hotel.json') },
+    config: { type: 'string', default: path.join(ROOT, 'config', 'demo.json') },
     online: { type: 'boolean', default: false },
     'new-keys': { type: 'boolean', default: false },
   },
@@ -31,9 +32,10 @@ if (process.env.TURN_URL) {
 }
 
 const org = JSON.parse(fs.readFileSync(args.config, 'utf8'));
+const notify = createNotifier();
 let app;
 try {
-  app = createApp({ org, dbFile: path.join(ROOT, 'data', 'liveconnect.db'), newKeys: args['new-keys'], tls: getCertificate(), iceServers });
+  app = createApp({ org, dbFile: path.join(ROOT, 'data', 'liveconnect.db'), newKeys: args['new-keys'], tls: getCertificate(), iceServers, notify });
 } catch (err) {
   if (!err.message.startsWith('Settings file:')) throw err;
   console.error(`\n  ${err.message}\n`);
@@ -57,6 +59,7 @@ async function showLinks(customerUrl, note) {
   console.log(`             ${note}`);
   console.log(`  ADMIN    : http://localhost:${port}/admin`);
   console.log(`             PIN ${ADMIN_PIN}. Opens on this laptop.\n`);
+  if (org.escalation) console.log(`  Escalation : email ${notify.hasEmail ? 'on' : 'off'}, Slack ${notify.hasSlack ? 'on' : 'off'}. Set them up in .env, see README.\n`);
   console.log(await QRCode.toString(customerUrl, { type: 'terminal', small: true }));
 }
 

@@ -10,6 +10,7 @@ import { openDb, syncStaff, checkOrg, everyone, hash } from '../server/db.js';
 import { Desk } from '../server/desk.js';
 import { maskCards, clientIp } from '../server/safety.js';
 import { summarize } from '../server/report.js';
+import { createNotifier, emailText, slackMessage } from '../server/notify.js';
 
 const load = (name) => JSON.parse(fs.readFileSync(new URL(`../config/${name}.json`, import.meta.url)));
 const hotel = load('hotel');
@@ -129,13 +130,15 @@ test('if the manager is away too, we never say the manager is being asked', () =
   assert.equal(desk.accept(id, 'desk1', t + 25_000), true);
 });
 
-test('software company: a different chain works with no code change', () => {
-  const tech = load('software-support');
-  const { desk, asked } = chain(tech);
+test('any company: the default demo works with no hotel words in it', () => {
+  const demo = load('demo');
+  assert.ok(!/hotel|guest|concierge|room|booking|front desk/i.test(JSON.stringify(demo)));
+  const { desk, asked } = chain(demo);
   const t = Date.now();
-  desk.create({ category: 'integration' }, t);
-  desk.route(t + 30_000);
-  assert.deepEqual([...asked()].sort(), ['integrations1', 'support1', 'support2'], 'only the engineer who covers integrations');
+  desk.create({ category: 'account' }, t);
+  assert.deepEqual([...asked()].sort(), ['support1', 'support2'], 'the whole first team at once');
+  desk.route(t + 20_000);
+  assert.ok(asked().has('senior1'));
 });
 
 test('settings mistakes are explained', () => {
@@ -217,7 +220,7 @@ test('a fake Cloudflare header is ignored unless it came through the tunnel', ()
 
 // ---------------- the running server, over real sockets ----------------
 async function start(t, opts = {}) {
-  const app = createApp({ org: { ...org, ...opts.org }, dbFile: ':memory:', timing: { tickMs: 20, customerGraceMs: 150, staffGraceMs: 150, returnMs: 0, ...opts.timing } });
+  const app = createApp({ notify: opts.notify, org: { ...org, ...opts.org }, dbFile: ':memory:', timing: { tickMs: 20, customerGraceMs: 150, staffGraceMs: 150, returnMs: 0, ...opts.timing } });
   await once(app.server.listen(0), 'listening');
   t.after(() => app.close());
   const base = `localhost:${app.server.address().port}`;
@@ -388,4 +391,128 @@ test('bad input is refused cleanly', async (t) => {
   assert.equal((await post({ category: 'constructor' })).status, 400);
   assert.equal((await post(null)).status, 400);
   assert.equal((await fetch(`http://${base}/api/requests`, { method: 'POST', body: 'x'.repeat(20000) })).status, 400);
+});
+
+// ---------------- escalation ----------------
+const helpers = { escalation: { seconds: 60, people: [{ name: 'Muhammad Hassan', label: 'Technical', email: 'm@example.test' }, { name: 'Yusuf Ali', label: 'Accounts', email: 'y@example.test' }, { name: 'Fatma Omar', label: 'Security' }] } };
+
+async function inCall(t, opts = {}) {
+  const mails = [], slacks = [];
+  const notify = { hasEmail: true, hasSlack: true, email: async (to, i) => { if (to.startsWith('y')) throw new Error('mailbox full'); mails.push({ to, ...i }); }, slack: async (i) => { slacks.push(i); } };
+  const s = await start(t, { org: { ...helpers, ...opts.org }, notify, timing: opts.timing });
+  s.app.setCustomerUrl('https://live.test/help');
+  const a = await s.staff('desk1');
+  const c = await s.customer();
+  await a.until((m) => m.offers?.length);
+  a.tell({ type: 'accept', id: c.id });
+  await c.until((m) => m.state === 'accepted');
+  c.tell({ type: 'chat', text: 'I cannot log in' });
+  await a.until((m) => m.text === 'I cannot log in');
+  a.tell({ type: 'chat', text: 'Let me check' });
+  await c.until((m) => m.text === 'Let me check');
+  const token = (link) => link.split('#invite=')[1];
+  const ask = async (extra = {}) => { a.tell({ type: 'escalate', note: 'SECRET NOTE card 4242424242424242', to: [0, 1, 2], slack: true, ...extra }); return (await a.until((m) => m.session?.escalation?.invites.every((i) => i.delivery !== 'sending'))).session.escalation; };
+  return { ...s, a, c, mails, slacks, token, ask };
+}
+
+test('escalation: links go out, the first one in wins, and the call is handed over with its chat', async (t) => {
+  const { app, socket, a, c, mails, slacks, token, ask } = await inCall(t);
+  const esc = await ask();
+  assert.deepEqual(esc.invites.map((i) => [i.name, i.delivery]), [['Muhammad Hassan', 'sent'], ['Yusuf Ali', 'failed'], ['Fatma Omar', 'copy'], ['Slack', 'sent']]);
+  assert.match(mails[0].link, /^https:\/\/live\.test\/join#invite=.{30,}$/);
+  assert.match(mails[0].note, /card number removed/);
+  assert.ok(!JSON.stringify([mails, slacks]).includes('Asha'), 'no customer name leaves the system');
+
+  const m = await socket({ invite: token(mails[0].link) });
+  const x = await socket({ invite: token(slacks[0].link) });
+  const seen = await m.until((v) => v.state === 'open');
+  assert.equal(seen.chat.length, 0, 'no chat before joining');
+  assert.equal((await x.until((v) => v.state === 'open')).needsName, true);
+  assert.equal(app.desk.escalation(c.id).state, 'open', 'only opening a link does not use it up');
+  x.tell({ type: 'join', name: ' ' });
+  m.tell({ type: 'join' });
+  await m.until((v) => v.state === 'ready');
+  x.tell({ type: 'join', name: 'Omar' });
+  assert.deepEqual((await m.until((v) => v.state === 'ready')).chat.map((h) => h.text), ['I cannot log in', 'Let me check']);
+  await x.until((v) => v.state === 'taken');
+  await a.until((v) => v.session?.escalation?.helper === 'Muhammad Hassan');
+  assert.ok(!JSON.stringify(c.got).includes('Muhammad'), 'the customer knows nothing yet');
+
+  // In the waiting room they are not part of the call.
+  m.tell({ type: 'chat', text: 'too early' }); m.tell({ type: 'end', resolved: true }); m.tell({ type: 'signal', data: {} });
+  a.tell({ type: 'chat', text: 'One moment' });
+  await c.until((v) => v.text === 'One moment');
+  assert.ok(!m.got.some((v) => v.type === 'chat') && !c.got.some((v) => v.text === 'too early' || v.type === 'signal'));
+
+  a.tell({ type: 'hand_over' });
+  await a.until((v) => v.type === 'toast');
+  await a.until((v) => v.session === null);
+  assert.equal((await c.until((v) => v.helper === 'Muhammad Hassan')).state, 'accepted');
+  await m.until((v) => v.state === 'yours');
+  const m2 = await socket({ invite: token(mails[0].link) });
+  assert.match((await m2.until((v) => v.session)).session.handover.note, /SECRET NOTE/);
+  const old = (await m2.until((v) => v.type === 'history')).items;
+  assert.deepEqual(old.map((h) => [h.mine, h.name]), [[false, null], [true, 'Front Desk 1'], [true, 'Front Desk 1']]);
+  m2.tell({ type: 'chat', text: 'Hi, I can fix that' });
+  await c.until((v) => v.text === 'Hi, I can fix that');
+  a.tell({ type: 'chat', text: 'still here?' });
+  m2.tell({ type: 'end', resolved: true });
+  await c.until((v) => v.state === 'completed');
+  assert.ok(!c.got.some((v) => v.text === 'still here?'), 'the first person is out of the call');
+  assert.ok(!JSON.stringify(c.got).includes('SECRET'), 'the note never reaches the customer');
+  const again = await socket({ invite: token(mails[0].link) });
+  await again.until((v) => v.state === 'over');
+  assert.equal(summarize(app.db, org.id).handedToASpecialist, 1);
+  assert.equal(app.desk.availability(), 'now', 'the first person is free again');
+});
+
+test('escalation: leaving the waiting room lets someone else in, and hanging up ends it for all', async (t) => {
+  const { app, socket, a, c, mails, slacks, token, ask } = await inCall(t);
+  await ask();
+  const m = await socket({ invite: token(mails[0].link) });
+  m.tell({ type: 'join' });
+  await m.until((v) => v.state === 'ready');
+  m.terminate();
+  while (app.desk.escalation(c.id).state !== 'open') await new Promise((r) => setTimeout(r, 20));
+  const x = await socket({ invite: token(slacks[0].link) });
+  x.tell({ type: 'join', name: 'Omar' });
+  await a.until((v) => v.session?.escalation?.helper === 'Omar');
+  c.tell({ type: 'leave' });
+  await x.until((v) => v.state === 'over');
+  assert.equal(x.got.at(-1).note, '', 'the note is gone once it is over');
+});
+
+test('escalation: expires, can be cancelled, and refuses nonsense', async (t) => {
+  const { app, socket, a, c, mails, token, ask } = await inCall(t, { org: { escalation: { ...helpers.escalation, seconds: 0.3 } } });
+  for (const bad of [{ note: '' }, { note: 'x', to: [] }, { note: 'x', to: [99] }, { note: 'x', to: 'all' }]) a.tell({ type: 'escalate', to: [0], ...bad });
+  await a.until((v) => v.type === 'notice');
+  await new Promise((r) => setTimeout(r, 50));
+  assert.equal(app.desk.escalation(c.id), undefined);
+  assert.equal(mails.length, 0);
+  await ask({ slack: false });
+  await a.until((v) => /in time/.test(v.text));
+  const late = await socket({ invite: token(mails[0].link) });
+  await late.until((v) => v.state === 'over');
+  late.tell({ type: 'join' });
+  await new Promise((r) => setTimeout(r, 50));
+  assert.equal(late.got.at(-1).state, 'over');
+  assert.equal((await once(await socket({ invite: 'guess' }), 'close'))[0], 4003);
+});
+
+test('escalation: a person who joined by link cannot sign in as staff afterwards', async (t) => {
+  const { app, socket, mails, token, ask } = await inCall(t);
+  await ask();
+  const m = await socket({ invite: token(mails[0].link) });
+  m.tell({ type: 'join' });
+  await m.until((v) => v.state === 'ready');
+  const id = app.db.prepare('SELECT id FROM staff WHERE step = 1000').get().id;
+  assert.equal((await once(await socket({ pin: '0000', staffId: id }), 'close'))[0], 4003);
+});
+
+test('messages: Slack text cannot create mentions, and nothing personal is included', () => {
+  const m = slackMessage({ from: 'Amina', category: 'Login', note: '<!channel> & <http://evil.test|click>', link: 'https://l.test/join#invite=a', minutes: 5 });
+  assert.ok(!JSON.stringify(m).includes('<!channel>') && !JSON.stringify(m).includes('<http'));
+  assert.equal(m.blocks[1].elements[0].url, 'https://l.test/join#invite=a');
+  assert.match(emailText({ from: 'Amina', category: 'Login', note: 'n', link: 'https://l.test/x', minutes: 5 }), /https:\/\/l\.test\/x/);
+  assert.deepEqual([createNotifier({}).hasEmail, createNotifier({ SLACK_WEBHOOK_URL: 'https://evil.test' }).hasSlack], [false, false]);
 });

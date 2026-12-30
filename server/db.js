@@ -55,6 +55,29 @@ CREATE TABLE IF NOT EXISTS offers (
   PRIMARY KEY (request_id, staff_id)
 );
 
+-- A staff member quietly asking other people in the company for help.
+CREATE TABLE IF NOT EXISTS escalations (
+  id           TEXT PRIMARY KEY,
+  org_id       TEXT NOT NULL,
+  request_id   TEXT NOT NULL,
+  asked_by     TEXT NOT NULL,
+  note         TEXT NOT NULL,                 -- private, never shown to the customer
+  state        TEXT NOT NULL,                 -- open|ready|done|closed|expired
+  taken_invite TEXT,                          -- which link won
+  created_at   INTEGER NOT NULL,
+  expires_at   INTEGER NOT NULL
+);
+
+-- One link per person. Like every key here, only its hash is stored.
+CREATE TABLE IF NOT EXISTS invites (
+  token_hash    TEXT PRIMARY KEY,
+  escalation_id TEXT NOT NULL,
+  name          TEXT NOT NULL,                -- empty for Slack: whoever joins types it
+  label         TEXT NOT NULL,
+  channel       TEXT NOT NULL,                -- email|slack|link
+  delivery      TEXT NOT NULL                 -- sending|sent|failed|copy
+);
+
 -- Audit history. The code only ever adds rows here.
 CREATE TABLE IF NOT EXISTS events (
   n          INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -118,8 +141,18 @@ export function checkOrg(org) {
       for (const c of p.categories || []) if (!org.categories[c]) fail(`${p.id} has an unknown category "${c}".`);
     }
   });
+  const helpers = org.escalation?.people || [];
+  if (org.escalation && !helpers.length) fail('"escalation" needs at least one person, or remove it.');
+  for (const p of helpers) {
+    if (!p.name) fail('everyone under "escalation" needs a "name".');
+    if (p.email && !/^[^\s@,;<>]+@[^\s@,;<>]+$/.test(p.email)) fail(`the email of ${p.name} does not look right.`);
+  }
   return org;
 }
+
+// People who join through a link are not part of the chain. This number is far
+// above any real step, so routing never picks them by itself.
+export const BY_LINK = 1000;
 
 // Everyone in the chain, each with the number of their step.
 export const everyone = (org) => org.steps.flatMap((s, step) => s.people.map((p) => ({ ...p, step })));
@@ -129,7 +162,7 @@ export const everyone = (org) => org.steps.flatMap((s, step) => s.people.map((p)
 // key is only known at this moment; afterwards only its hash exists.
 export function syncStaff(db, org, { newKeys = false } = {}) {
   const issued = [];
-  db.prepare('UPDATE staff SET active = 0 WHERE org_id = ?').run(org.id);
+  db.prepare('UPDATE staff SET active = 0 WHERE org_id = ? AND step < ?').run(org.id, BY_LINK);
   for (const s of everyone(org)) {
     const exists = db.prepare('SELECT 1 FROM staff WHERE org_id = ? AND id = ?').get(org.id, s.id);
     const key = !exists || newKeys ? newSecret() : null;

@@ -15,14 +15,13 @@ $('panel-extra').append($('request')); // the request sits above the chat during
 // Two ways in. On the laptop: the admin PIN, then choose who you are. From
 // outside: a private link whose key comes after the #, a part browsers never
 // send to a server. We store it for this tab and wipe it from the address bar.
-const fromLink = new URLSearchParams(location.hash.slice(1)).get('key');
+// A third kind, an escalation invite, lets someone without an account join once.
+const hash = new URLSearchParams(location.hash.slice(1));
+const fromLink = hash.get('key') ? { staffKey: hash.get('key') } : hash.get('invite') ? { invite: hash.get('invite') } : null;
 if (fromLink) {
-  sessionStorage.setItem('login', JSON.stringify({ staffKey: fromLink }));
+  sessionStorage.setItem('login', JSON.stringify(fromLink));
   history.replaceState(null, '', location.pathname);
 }
-const saved = JSON.parse(sessionStorage.getItem('login') || 'null');
-if (saved) signIn(saved);
-else $('signin').hidden = false;
 
 $('signin-form').onsubmit = async (e) => {
   e.preventDefault();
@@ -49,13 +48,17 @@ $('signin-form').onsubmit = async (e) => {
 $('pin').oninput = () => { if ($('pin').value.length === 4) $('signin-form').requestSubmit(); };
 $('switch').onclick = () => { sessionStorage.removeItem('login'); location.reload(); };
 
+let invited = false; // this page was opened from an escalation link
+
 function signIn(login) {
+  invited = !!login.invite;
   sessionStorage.setItem('login', JSON.stringify(login));
   $('signin').hidden = true;
   link = connect(login, {
     onRelink: () => call.relinked(),
     onLink: (up) => ($('link-lost').hidden = up),
     onDenied: (code) => {
+      if (invited) return showJoin({ state: code === 4001 ? 'elsewhere' : 'over' });
       call.stop();
       $('call').hidden = true;
       $('page').hidden = false;
@@ -69,6 +72,8 @@ function signIn(login) {
     },
     onMessage: (m) => {
       if (m.type === 'state') return update(m);
+      if (m.type === 'invite') return showJoin(m, login);
+      if (m.type === 'toast') return toast(m.text);
       if (m.type === 'notice' && !sessionId) $('my-state').textContent = m.text;
       else call.handle(m);
     },
@@ -96,7 +101,9 @@ function update(s) {
   state = s;
   receivedAt = Date.now();
   const { me, session } = s;
-  $('board').hidden = false;
+  if (me.byLink && !session) return showJoin({ state: 'finished' });
+  $('join').hidden = true;
+  $('board').hidden = !!me.byLink;
   $('me').textContent = me.name;
   const on = me.status === 'available';
   const ready = on && (!me.mustAgree || me.optedIn);
@@ -123,13 +130,16 @@ function update(s) {
     $('request-text').textContent = session.description || 'No description given.';
     $('request-ref').textContent = session.bookingRef ? `Reference ${session.bookingRef}. Not verified, so check it before sharing private details.` : 'No reference given. Identity not verified.';
     $('request-trail').textContent = trailText(session.trail);
+    $('request-handover').textContent = me.byLink && session.handover ? `Note from ${session.handover.from}: ${session.handover.note}` : '';
     call.setPeer(brand, session.customer, session.customerOnline);
     if (sessionId && sessionId !== session.id) call.stop();
     call.start(s.iceServers);
     sessionId = session.id;
+    drawEscalation();
   } else if (sessionId) {
     call.stop();
     $('end-dialog').close();
+    $('esc-dialog').close();
     sessionId = null;
   }
 }
@@ -209,3 +219,139 @@ $('copy-link').onclick = async () => {
   }
   setTimeout(() => ($('copy-link').textContent = 'Copy link'), 2000);
 };
+
+// ---------------- escalation: asking other people for help ----------------
+const clock = (ms) => `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}`;
+let escWas = null;
+
+function drawEscalation() {
+  const { helpers, session } = state;
+  if (!session) return;
+  const esc = session.escalation;
+  $('btn-escalate').hidden = !helpers || (!helpers.people.length && !helpers.slack);
+  $('esc-bar').hidden = !esc;
+  if (esc) {
+    const waited = clock(esc.waitedMs + Date.now() - receivedAt);
+    const ready = esc.state === 'ready';
+    $('esc-bar').dataset.ready = ready;
+    $('esc-text').textContent = ready ? `${esc.helper} is ready to help` : `Looking for someone ${waited}`;
+    $('esc-go').hidden = !ready;
+    $('esc-go').textContent = 'Hand over';
+    $('esc-title').textContent = ready ? `${esc.helper} is ready` : `Waiting for an answer, ${waited}`;
+    $('esc-sent-note').textContent = esc.note;
+    if (ready && escWas !== 'ready') alertStaff('Someone is ready to help');
+  }
+  // Swap the form for the live list as soon as the question is sent.
+  if (!!esc !== !!escWas) {
+    $('esc-form').hidden = !!esc;
+    $('esc-status').hidden = !esc;
+    if (!esc) $('esc-dialog').close();
+  }
+  escWas = esc?.state ?? null;
+  if (esc) drawInvites(esc.invites);
+}
+setInterval(() => { if (state?.session?.escalation) drawEscalation(); }, 1000);
+
+let drawn = '';
+function drawInvites(invites) {
+  const now = JSON.stringify(invites);
+  if (now === drawn) return; // nothing changed, so do not rebuild a button under a finger
+  drawn = now;
+  const HOW = { sending: 'Sending', sent: 'Sent', failed: 'Could not send. Copy the link instead', copy: 'Not emailed, copy the link' };
+  $('esc-list').replaceChildren(...invites.map((i) => {
+    const li = el('li');
+    const who = el('div');
+    who.append(el('strong', i.name), el('span', [i.label, HOW[i.delivery]].filter(Boolean).join(': ')));
+    li.append(who);
+    if (i.link) {
+      const copy = el('button', 'Copy link');
+      copy.type = 'button';
+      copy.onclick = async () => {
+        try { await navigator.clipboard.writeText(i.link); copy.textContent = 'Copied'; } catch { prompt('Copy this link', i.link); }
+      };
+      li.append(copy);
+    }
+    return li;
+  }));
+}
+
+$('btn-escalate').onclick = () => {
+  if (!state.session.escalation) {
+    const { people, slack } = state.helpers;
+    const row = (value, name, label) => {
+      const l = el('label');
+      const box = Object.assign(el('input'), { type: 'checkbox', value, checked: true });
+      const text = el('span', name);
+      text.append(el('small', label));
+      l.append(box, text);
+      return l;
+    };
+    $('esc-people').replaceChildren(...people.map((p, i) => row(i, p.name, p.label)), ...(slack ? [row('slack', 'Slack channel', 'Anyone there can join')] : []));
+    $('esc-note').value = '';
+    $('esc-error').textContent = '';
+    $('esc-form').hidden = false;
+    $('esc-status').hidden = true;
+  }
+  $('esc-dialog').showModal();
+};
+$('esc-more').onclick = () => $('esc-dialog').showModal();
+$('esc-send').onclick = () => {
+  const picked = [...document.querySelectorAll('#esc-people input:checked')].map((b) => b.value);
+  const note = $('esc-note').value.trim();
+  $('esc-error').textContent = !note ? 'Write a short note, so they know what it is about.' : !picked.length ? 'Choose at least one person.' : '';
+  if (note && picked.length) link.send({ type: 'escalate', note, to: picked.filter((p) => p !== 'slack').map(Number), slack: picked.includes('slack') });
+};
+$('esc-cancel').onclick = () => link.send({ type: 'escalate_cancel' });
+$('esc-go').onclick = () => link.send({ type: 'hand_over' });
+
+function toast(text) {
+  $('toast').textContent = text;
+  $('toast').hidden = false;
+  setTimeout(() => ($('toast').hidden = true), 6000);
+}
+
+// ---------------- the page behind an escalation link ----------------
+function showJoin(m, login) {
+  if (m.state === 'yours') { // the customer was just handed to me: come back in as the helper
+    link.close();
+    return signIn(login);
+  }
+  const live = m.state === 'open' || m.state === 'ready';
+  const [title, text] = {
+    open: [`${m.from} needs your help`, `They are in a call with a customer. Topic: ${m.category}.`],
+    ready: ['You are next', `${m.from} will bring you into the call in a moment. The customer cannot see or hear you yet.`],
+    taken: ['Someone is already helping', 'Thank you for answering. You can close this page.'],
+    over: ['This is no longer needed', 'The call has ended or the link has expired. You can close this page.'],
+    elsewhere: ['Open in another tab', 'This invitation is open in another tab.'],
+    finished: ['All done', 'The session has ended. Thank you for helping. You can close this page.'],
+  }[m.state];
+  call.stop();
+  $('call').hidden = $('board').hidden = $('signin').hidden = true;
+  $('page').hidden = $('join').hidden = false;
+  $('join-brand').textContent = m.brand || brand;
+  $('join-title').textContent = title;
+  $('join-text').textContent = text;
+  $('join-note').hidden = !live;
+  $('join-note').textContent = m.note || '';
+  $('join-form').hidden = m.state !== 'open';
+  $('join-name-label').hidden = !m.needsName;
+  $('join-name').required = !!m.needsName;
+  $('join-leave').hidden = m.state !== 'ready';
+  $('join-chat').hidden = m.state !== 'ready' || !m.chat.length;
+  if (m.state === 'ready') $('join-chat').replaceChildren(el('h2', 'The chat so far'), ...m.chat.map((c) => {
+    const p = el('p', c.text);
+    p.prepend(el('b', c.name || 'Customer'));
+    return p;
+  }));
+  if (!live) sessionStorage.removeItem('login');
+  document.title = title;
+}
+// Joining always takes a press. Mail programs open links by themselves to scan
+// them, and that must not use up the invitation.
+$('join-form').onsubmit = (e) => { e.preventDefault(); audio ??= new AudioContext(); link.send({ type: 'join', name: $('join-name').value }); };
+$('join-leave').onclick = () => link.send({ type: 'leave' });
+
+const saved = JSON.parse(sessionStorage.getItem('login') || 'null');
+if (saved) signIn(saved);
+else if (location.pathname === '/join') showJoin({ state: 'over' });
+else $('signin').hidden = false;

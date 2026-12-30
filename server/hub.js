@@ -4,19 +4,28 @@
 // messages between the two people in a session, and only those two.
 
 import { WebSocketServer, WebSocket } from 'ws';
+import { helperId } from './desk.js';
+import { BY_LINK, hash } from './db.js';
 import { RateLimit, maskCards, pinOk } from './safety.js';
 
 const REPLACED = 4001; // opened somewhere else
 const DENIED = 4003; // bad key or token
 
 export class Hub {
-  constructor(desk, { iceServers = [], tickMs = 1000, customerGraceMs = 45000, staffGraceMs = 30000, returnMs = 8000 } = {}) {
+  constructor(desk, { iceServers = [], tickMs = 1000, customerGraceMs = 45000, staffGraceMs = 30000, returnMs = 8000, notify = {}, linkBase = () => '' } = {}) {
     this.desk = desk;
     this.iceServers = iceServers;
     this.customerGraceMs = customerGraceMs;
     this.staffGraceMs = staffGraceMs;
+    this.inviteGraceMs = Math.min(staffGraceMs, 10000);
     this.customers = new Map(); // request id -> socket
     this.staff = new Map(); // staff id -> socket
+    this.invited = new Map(); // invite token hash -> socket of someone who opened a link
+    this.links = new Map(); // invite token hash -> its address, for the Copy button. Only in memory.
+    this.history = new Map(); // request id -> chat so far. Only in memory, gone when the session ends.
+    this.notify = notify;
+    this.linkBase = linkBase;
+    this.askLimit = new RateLimit(5, 10 * 60_000); // so nobody's inbox gets flooded
     this.missing = new Map(); // "c:id" or "s:id" -> when we first noticed they were gone
     this.wss = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 });
     desk.isOnline = (id) => this.staff.has(id);
@@ -47,13 +56,27 @@ export class Hub {
     ws.once('message', (raw) => {
       clearTimeout(timer);
       const msg = parse(raw);
+      if (msg?.invite) return this.greetInvited(ws, hash(msg.invite));
       const person = msg?.staffKey ? this.desk.staffByKey(msg.staffKey)
         : msg?.staffId && pinOk(http, msg.pin) ? this.desk.staff(String(msg.staffId)) : null;
       const req = msg?.requestToken ? this.desk.requestByToken(msg.requestToken) : null;
       // Keys and tokens are 24 random bytes, so guessing one is not realistic.
-      if (!person && !req) return ws.close(DENIED, 'Not recognised');
+      if ((!person && !req) || person?.step === BY_LINK) return ws.close(DENIED, 'Not recognised');
       if (person) this.join(ws, this.staff, person.id, (m) => this.fromStaff(person.id, m));
       else this.join(ws, this.customers, req.id, (m) => this.fromCustomer(req.id, m));
+    });
+  }
+
+  // Someone opened an escalation link. Until the customer is handed to them they
+  // only see the note. They cannot hear or see the call.
+  greetInvited(ws, tokenHash) {
+    const inv = this.desk.invite(tokenHash);
+    if (!inv) return ws.close(DENIED, 'Not recognised');
+    const me = helperId(inv.id);
+    if (inv.taken_invite === tokenHash && this.desk.assignment(me)) return this.join(ws, this.staff, me, (m) => this.fromStaff(me, m));
+    this.join(ws, this.invited, tokenHash, (m) => {
+      if (m.type === 'join') this.desk.take(tokenHash, m.name);
+      if (m.type === 'leave' && this.desk.invite(tokenHash).taken_invite === tokenHash) this.desk.untake(inv.id);
     });
   }
 
@@ -74,6 +97,9 @@ export class Hub {
       this.desk.route();
     });
     this.desk.route(); // someone new may change who is reachable; also pushes state
+    // After a refresh, or for the person who takes over: the chat so far.
+    const req = map === this.customers ? this.desk.request(id) : map === this.staff ? this.desk.assignment(id) : null;
+    if (req && inSession(req) && this.history.has(req.id)) send(ws, { type: 'history', items: this.chatFor(req.id, map === this.customers ? null : id) });
   }
 
   // ---------------- messages ----------------
@@ -83,7 +109,7 @@ export class Hub {
     else if (msg.type === 'retry') this.desk.retry(id);
     else if (inSession(req)) {
       if (msg.type === 'ready') this.desk.activate(id);
-      this.pass(msg, this.customers.get(id), this.staff.get(req.assigned_to));
+      this.pass(msg, this.customers.get(id), this.staff.get(req.assigned_to), req, null);
     }
   }
 
@@ -100,14 +126,48 @@ export class Hub {
     const req = this.desk.assignment(id);
     if (!req) return;
     if (msg.type === 'end') this.desk.finish(req.id, { by: 'staff', resolved: msg.resolved === true });
-    else this.pass(msg, this.staff.get(id), this.customers.get(req.id));
+    else if (msg.type === 'escalate') this.escalate(id, msg);
+    else if (msg.type === 'escalate_cancel') { if (this.desk.closeEscalation(req.id)) this.push(); }
+    else if (msg.type === 'hand_over') {
+      const esc = this.desk.escalation(req.id);
+      if (!this.invited.has(esc?.taken_invite)) return send(this.staff.get(id), { type: 'notice', text: 'They lost connection. Wait a moment, or ask someone else.' });
+      const name = this.desk.handOver(id);
+      if (name) send(this.staff.get(id), { type: 'toast', text: `${name} is with the customer now.` });
+    } else this.pass(msg, this.staff.get(id), this.customers.get(req.id), req, id);
   }
 
-  pass(msg, from, to) {
+  escalate(staffId, msg) {
+    const say = (text) => send(this.staff.get(staffId), { type: 'notice', text });
+    if (!this.askLimit.allow(staffId)) return say('You have asked several times already. Wait a few minutes.');
+    const slack = msg.slack === true && !!this.notify.hasSlack && !!this.desk.org.escalation;
+    const asked = this.desk.escalate(staffId, { note: msg.note, to: msg.to, slack });
+    if (!asked) return say('Write a short note and choose at least one person.');
+    const org = this.desk.org;
+    for (const l of asked.links) {
+      const link = `${this.linkBase()}/join#invite=${l.token}`;
+      this.links.set(l.tokenHash, link);
+      const invite = { brand: org.name, from: this.desk.staff(staffId).name, category: org.categories[asked.req.category] || asked.req.category, note: asked.note, link, minutes: Math.round((org.escalation.seconds || 300) / 60) };
+      if (l.channel === 'link') continue;
+      if (l.channel === 'email' && !this.notify.hasEmail) { this.desk.delivered(l.tokenHash, 'copy'); continue; }
+      (l.channel === 'slack' ? this.notify.slack(invite) : this.notify.email(l.email, invite))
+        .then(() => this.desk.delivered(l.tokenHash, 'sent'))
+        .catch((err) => { console.error(`[escalation] ${l.channel} failed:`, err.message); this.desk.delivered(l.tokenHash, 'failed'); });
+    }
+    this.push();
+  }
+
+  // The chat as one person should see it. Staff see their own side on the right.
+  chatFor(requestId, staffId) {
+    return (this.history.get(requestId) || []).map((h) => ({ text: h.text, at: h.at, mine: staffId ? !!h.by : !h.by, name: h.by && h.by !== staffId ? h.name : null }));
+  }
+
+  pass(msg, from, to, req, staffId) {
     if (msg.type === 'chat') {
       const text = maskCards(String(msg.text || '').trim()).slice(0, 1000);
       if (!text) return;
       if (to?.readyState !== WebSocket.OPEN) return send(from, { type: 'notice', text: 'Not sent: the other person is reconnecting.' });
+      const log = this.history.get(req.id) || [];
+      this.history.set(req.id, [...log, { by: staffId, name: staffId ? this.desk.staff(staffId).name : null, text, at: Date.now() }].slice(-300));
       send(to, { type: 'chat', text });
       send(from, { type: 'chat', text, mine: true }); // echo = it really was sent
     } else if (msg.type === 'ready') send(to, { type: 'peer_ready' });
@@ -127,6 +187,7 @@ export class Hub {
         // The customer learns which team is being asked, not why one was missed.
         steps: this.desk.trail(r).map((t) => ({ name: t.name, mode: t.now ? 'now' : t.missed ? 'missed' : 'next' })),
         helper: inSession(r) ? helper?.name : null,
+        helperId: inSession(r) ? r.assigned_to : null,
         helperOnline: inSession(r) && this.staff.has(r.assigned_to),
         iceServers: inSession(r) ? this.iceServers : [],
       });
@@ -139,8 +200,9 @@ export class Hub {
         type: 'state',
         me: {
           name: me.name, status: me.status, optedIn: !!me.opted_in,
-          step: this.desk.org.steps[me.step].name,
-          mustAgree: !!this.desk.org.steps[me.step].mustAgree,
+          byLink: me.step === BY_LINK,
+          step: this.desk.org.steps[me.step]?.name || '',
+          mustAgree: !!this.desk.org.steps[me.step]?.mustAgree,
           isLast: me.step === this.desk.last && this.desk.last > 0,
         },
         // Before accepting, staff see only the category, the wait and who was asked.
@@ -148,10 +210,39 @@ export class Hub {
         session: mine ? {
           id: mine.id, customer: mine.customer_name, category: this.desk.org.categories[mine.category] || mine.category,
           description: mine.description, bookingRef: mine.booking_ref, trail: missedSteps(this.desk.trail(mine)), customerOnline: this.customers.has(mine.id),
+          handover: this.desk.handoverNote(id), escalation: this.escalationView(mine.id),
         } : null,
         iceServers: mine ? this.iceServers : [],
+        helpers: mine && me.step !== BY_LINK ? {
+          people: (this.desk.org.escalation?.people || []).map((p) => ({ name: p.name, label: p.label || '', email: !!p.email && !!this.notify.hasEmail })),
+          slack: !!this.desk.org.escalation && !!this.notify.hasSlack,
+        } : null,
       });
     }
+    for (const [tokenHash, ws] of this.invited) {
+      const inv = this.desk.invite(tokenHash);
+      const mine = inv.taken_invite === tokenHash;
+      const req = this.desk.request(inv.request_id);
+      const state = inv.state === 'open' ? 'open' : inv.state === 'ready' ? (mine ? 'ready' : 'taken')
+        : inv.state !== 'done' ? 'over' : !mine ? 'taken' : this.desk.assignment(helperId(inv.id)) ? 'yours' : 'over';
+      const live = state === 'open' || state === 'ready';
+      send(ws, {
+        type: 'invite', state, brand: this.desk.org.name, needsName: !inv.name,
+        from: this.desk.staff(inv.asked_by)?.name || 'A colleague',
+        category: live ? this.desk.org.categories[req.category] || req.category : '', note: live ? inv.note : '',
+        chat: state === 'ready' ? this.chatFor(req.id, helperId(inv.id)) : [],
+      });
+    }
+  }
+
+  escalationView(requestId) {
+    const esc = this.desk.escalation(requestId);
+    if (!esc) return null;
+    return {
+      state: esc.state, note: esc.note, waitedMs: Date.now() - esc.created_at,
+      helper: esc.state === 'ready' ? this.desk.staff(helperId(esc.id)).name : null,
+      invites: this.desk.invites(esc.id).map((i) => ({ name: i.name || 'Slack', label: i.name ? i.label : '', delivery: i.delivery, link: this.links.get(i.token_hash) || null })),
+    };
   }
 
   // ---------------- once a second ----------------
@@ -171,7 +262,20 @@ export class Hub {
       else if (inSession(r) && gone(`s:${r.id}`, this.staff.has(r.assigned_to), this.staffGraceMs)) this.desk.release(r.id, now);
       else if (r.state === 'routing') waiting = true;
     }
-    for (const key of this.missing.keys()) if (!open.some((r) => r.id === key.slice(2))) this.missing.delete(key);
+    for (const key of this.missing.keys()) if (!key.startsWith('e:') && !open.some((r) => r.id === key.slice(2))) this.missing.delete(key);
+    for (const e of this.desk.openEscalations()) {
+      if (e.state === 'open' && now >= e.expires_at) {
+        this.desk.closeEscalation(e.request_id, 'expired');
+        send(this.staff.get(e.asked_by), { type: 'notice', text: 'Nobody could join in time. You can ask again.' });
+        this.push();
+      } else if (e.state === 'ready' && !this.invited.has(e.taken_invite)) {
+        // Allow a blink, as everywhere else, before offering the place again.
+        const since = this.missing.get(`e:${e.id}`) ?? now;
+        this.missing.set(`e:${e.id}`, since);
+        if (now - since >= this.inviteGraceMs) { this.missing.delete(`e:${e.id}`); this.desk.untake(e.id, now); }
+      } else this.missing.delete(`e:${e.id}`);
+    }
+    for (const id of this.history.keys()) if (!open.some((r) => r.id === id)) this.history.delete(id);
     if (waiting) this.desk.route(now);
   }
 
@@ -190,6 +294,7 @@ export class Hub {
     clearInterval(this.pinger);
     this.customers.clear();
     this.staff.clear();
+    this.invited.clear();
     for (const ws of this.wss.clients) ws.terminate();
     this.wss.close();
   }

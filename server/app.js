@@ -15,7 +15,7 @@ import { RateLimit, clientIp, pinOk } from './safety.js';
 
 const PUBLIC = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.webp': 'image/webp' };
-const PAGES = { '/': 'index.html', '/help': 'help.html', '/admin': 'staff.html', '/staff': 'staff.html' };
+const PAGES = { '/': 'index.html', '/help': 'help.html', '/admin': 'staff.html', '/staff': 'staff.html', '/join': 'staff.html' };
 const HEADERS = {
   'cache-control': 'no-cache',
   'x-content-type-options': 'nosniff',
@@ -24,21 +24,20 @@ const HEADERS = {
   'content-security-policy': "default-src 'self'; connect-src 'self' ws: wss:; media-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'",
 };
 
-export function createApp({ org, dbFile, newKeys = false, tls = null, iceServers = [], timing = {} }) {
+export function createApp({ org, dbFile, newKeys = false, tls = null, iceServers = [], timing = {}, notify = {} }) {
   checkOrg(org);
   const db = openDb(dbFile);
   const issuedKeys = syncStaff(db, org, { newKeys });
   const desk = new Desk(db, org);
-  const hub = new Hub(desk, { iceServers, ...timing });
+  // The address customers should open. index.js fills it in once it knows it.
+  let customerUrl = '';
+  const hub = new Hub(desk, { iceServers, notify, linkBase: () => (customerUrl ? new URL(customerUrl).origin : ''), ...timing });
   const newRequests = new RateLimit(5, 10 * 60_000); // 5 requests per address per 10 minutes
 
   const json = (res, status, body) => {
     res.writeHead(status, { ...HEADERS, 'content-type': 'application/json' });
     res.end(JSON.stringify(body));
   };
-
-  // The address customers should open. index.js fills it in once it knows it.
-  let customerUrl = '';
 
   const handler = async (req, res) => {
     const { pathname } = new URL(req.url, 'http://x');

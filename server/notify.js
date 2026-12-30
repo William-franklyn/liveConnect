@@ -1,0 +1,48 @@
+// notify.js
+// Reaches people who do not use liveConnect, where they already are: by email
+// and in Slack. Both are optional. The passwords live in a private .env file.
+
+import nodemailer from 'nodemailer';
+
+export function createNotifier(env = process.env) {
+  const mail = env.EMAIL_USER && env.EMAIL_PASSWORD ? nodemailer.createTransport({
+    host: env.EMAIL_HOST || 'smtp.gmail.com', port: Number(env.EMAIL_PORT || 465), secure: Number(env.EMAIL_PORT || 465) === 465,
+    auth: { user: env.EMAIL_USER, pass: env.EMAIL_PASSWORD }, connectionTimeout: 10_000, socketTimeout: 15_000,
+  }) : null;
+  const slack = /^https:\/\/hooks\.slack\.com\//.test(env.SLACK_WEBHOOK_URL || '') ? env.SLACK_WEBHOOK_URL : null;
+
+  return {
+    hasEmail: !!mail,
+    hasSlack: !!slack,
+    async email(to, invite) {
+      await mail.sendMail({ from: { name: invite.brand, address: env.EMAIL_USER }, to, subject: `Can you help right now? ${invite.category}`, text: emailText(invite) });
+    },
+    async slack(invite) {
+      const res = await fetch(slack, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(slackMessage(invite)), signal: AbortSignal.timeout(10_000) });
+      if (!res.ok) throw new Error(`Slack answered ${res.status}`);
+    },
+  };
+}
+
+// The customer's name is left out on purpose: email and Slack keep copies.
+export const emailText = ({ from, category, note, link, minutes }) => `${from} is with a customer and needs someone who can help.
+
+Topic: ${category}
+Note: ${note}
+
+Join here: ${link}
+
+The first person to join gets it. The link works for ${minutes} minutes and only once. You do not need an account.`;
+
+export function slackMessage({ from, category, note, link, minutes }) {
+  // These three characters could otherwise turn into Slack links or @mentions.
+  const safe = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  return {
+    text: `${safe(from)} needs help with a customer: ${safe(category)}`,
+    blocks: [
+      { type: 'section', text: { type: 'mrkdwn', text: `*${safe(from)} needs someone who can help a customer*\n${safe(category)}\n>${safe(note).replace(/\n/g, '\n>')}` } },
+      { type: 'actions', elements: [{ type: 'button', style: 'primary', text: { type: 'plain_text', text: 'Join the call' }, url: link }] },
+      { type: 'context', elements: [{ type: 'mrkdwn', text: `First to join gets it. Works for ${minutes} minutes.` }] },
+    ],
+  };
+}

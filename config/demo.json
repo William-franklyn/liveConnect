@@ -1,0 +1,31 @@
+{
+  "id": "demo",
+  "name": "liveConnect",
+  "referenceLabel": "Order or account number",
+  "demo": {
+    "title": "Your company website",
+    "text": "This page stands in for any company's website. The button in the corner is the only part a company adds."
+  },
+  "categories": {
+    "problem": "Something is not working",
+    "account": "Help with my account",
+    "payment": "A payment or a bill",
+    "question": "A question before I buy",
+    "other": "Something else"
+  },
+  "steps": [
+    { "name": "Support team", "seconds": 20, "people": [{ "id": "support1", "name": "William" }, { "id": "support2", "name": "Amina" }] },
+    { "name": "Senior support", "seconds": 20, "people": [{ "id": "senior1", "name": "Neema" }] },
+    { "name": "On-call support", "seconds": 20, "mustAgree": true, "people": [{ "id": "oncall1", "name": "Juma" }] },
+    { "name": "Team lead", "seconds": 40, "people": [{ "id": "lead", "name": "Salma" }] }
+  ],
+  "escalation": {
+    "seconds": 300,
+    "people": [
+      { "name": "Muhammad Hassan", "label": "Technical", "email": "" },
+      { "name": "Amina Hassan", "label": "Technical", "email": "" },
+      { "name": "Yusuf Ali", "label": "Accounts", "email": "" },
+      { "name": "Fatma Omar", "label": "Security", "email": "" }
+    ]
+  }
+}

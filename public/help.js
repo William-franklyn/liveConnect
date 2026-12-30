@@ -16,6 +16,7 @@ const STATUS = {
 
 let link = null;
 let waitingSince = 0;
+let helperId = null; // changes when the call is handed to someone else
 let helper = null; // who is helping, or was before they lost connection
 const call = new Call({ isStaff: false, send: (m) => link?.send(m) });
 
@@ -71,6 +72,7 @@ function begin(token) {
 
 function update(s) {
   if (s.state === 'routing') {
+    helperId = null;
     if (helper) call.stop();
     show('wait');
     $('retry').hidden = true;
@@ -88,13 +90,16 @@ function update(s) {
     helper = null;
   } else if (s.state === 'accepted' || s.state === 'active') {
     show('call');
+    const swapped = helperId && helperId !== s.helperId;
+    helperId = s.helperId;
     call.start(s.iceServers);
     call.setPeer(org.name, s.helper, s.helperOnline);
+    if (swapped) call.swap(s.helper);
     helper = s.helper;
   } else over(s.state === 'cancelled' ? 'Your request was cancelled' : 'Session ended. Thank you for getting in touch');
 }
 
-// One stop per step in the hotel's own chain: next, now or missed.
+// One stop per step in the company's own chain: next, now or missed.
 function drawRoute(steps) {
   $('route').replaceChildren(...steps.map((step) => {
     const li = document.createElement('li');
@@ -122,6 +127,7 @@ function over(text) {
   link?.close();
   link = null;
   helper = null;
+  helperId = null;
   sessionStorage.removeItem('request');
   $('link-lost').hidden = true;
   $('done-text').textContent = text;

@@ -1,5 +1,5 @@
 // widget.js
-// The one line a hotel adds to its website:
+// The one line a company adds to its website:
 //   <script src="https://YOUR-LIVECONNECT-ADDRESS/widget.js" defer></script>
 // It adds a "Talk to a human" button that shows whether a person is there now.
 (() => {

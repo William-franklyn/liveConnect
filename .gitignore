@@ -5,3 +5,5 @@ dist/
 out/
 .certs/
 data/
+.env
+config/private-*.json

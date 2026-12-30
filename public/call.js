@@ -163,11 +163,24 @@ export class Call {
     this.paint();
   }
 
+  // The other person changed: someone else took over. My chat, microphone and
+  // camera stay as they are, only the connection is made again.
+  swap(name) {
+    this.pc?.close();
+    this.pc = null;
+    this.sid = null;
+    this.showRemote({});
+    this.status('Connecting');
+    this.addChat(`${name} has joined and will help you from here.`, 'notice');
+    this.send({ type: 'ready' });
+  }
+
   // ---------------- messages from the server ----------------
   async handle(msg) {
     if (!this.running) return;
     try {
       if (msg.type === 'chat') this.addChat(msg.text, msg.mine ? 'mine' : 'theirs');
+      else if (msg.type === 'history') this.showHistory(msg.items);
       else if (msg.type === 'notice') this.addChat(msg.text, 'notice');
       else if (msg.type === 'media') this.showRemote(msg);
       else if (msg.type === 'peer_ready') {
@@ -377,17 +390,30 @@ export class Call {
     }
     $('unread').hidden = !this.unread;
   }
-  addChat(text, who) {
+  showHistory(items) {
+    $('chat-log').replaceChildren();
+    this.lastFrom = null;
+    for (const m of items) this.addChat(m.text, m.mine ? 'mine' : 'theirs', m);
+    this.unread = 0;
+    $('unread').hidden = $('chat-peek').hidden = true;
+  }
+  addChat(text, who, { at = Date.now(), name = null } = {}) {
     const p = document.createElement('p');
-    p.className = `${who}${who === this.lastFrom ? ' same' : ''}`;
+    const author = `${who}${name || ''}`;
+    p.className = `${who}${author === this.lastFrom ? ' same' : ''}`;
     p.textContent = text; // textContent, never innerHTML: chat can't inject code
     if (who !== 'notice') {
       $('chat-empty').hidden = true;
       const t = document.createElement('time');
-      t.textContent = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+      t.textContent = new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
       p.append(t);
     }
-    this.lastFrom = who;
+    if (name && author !== this.lastFrom) {
+      const by = document.createElement('b');
+      by.textContent = name;
+      p.prepend(by);
+    }
+    this.lastFrom = author;
     $('chat-log').append(p);
     $('chat-scroll').scrollTop = $('chat-scroll').scrollHeight;
     if (!this.chatOpen && who !== 'mine') {
@@ -417,6 +443,7 @@ const VIEW = `
       <span id="call-time"></span>
     </div>
     <p id="sharing" hidden>You are sharing your screen <button type="button" id="stop-sharing">Stop sharing</button></p>
+    <div id="esc-bar" hidden><span id="esc-text" role="status"></span><button type="button" id="esc-more">Details</button><button type="button" id="esc-go">Hand over</button></div>
     <div id="stage">
       <div class="tile" id="tile-screen" hidden>
         <div class="pan"><video id="remote-screen" autoplay playsinline muted></video></div>${maxButton}
@@ -442,6 +469,7 @@ const VIEW = `
       ${control('btn-cam', 'cam-off', 'Start video')}
       ${control('btn-screen', 'screen', 'Share')}
       <button type="button" class="ctl" id="btn-chat"><i>${icon('chat')}<b id="unread" hidden></b></i><span>Chat</span></button>
+      <button type="button" class="ctl" id="btn-escalate" hidden><i>${icon('escalate')}</i><span>Escalate</span></button>
       ${control('btn-end', 'end', 'End')}
     </div>
   </div>
@@ -449,7 +477,7 @@ const VIEW = `
     <div class="panel-top"><h2>Chat</h2><button type="button" id="chat-close" aria-label="Close chat">${icon('close')}</button></div>
     <div id="panel-extra"></div>
     <div id="chat-scroll">
-      <p id="chat-empty">Only you and <span id="chat-empty-name"></span> can see these messages. They are not saved. Never send card numbers or passwords.</p>
+      <p id="chat-empty">Only you and <span id="chat-empty-name"></span> can see these messages. They are deleted when the session ends. Never send card numbers or passwords.</p>
       <div id="chat-log" aria-live="polite"></div>
     </div>
     <form id="chat-form">

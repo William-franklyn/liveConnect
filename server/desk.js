@@ -7,7 +7,7 @@
 //                          |
 //                        active -> completed     (cancelled: customer left first)
 //
-// The steps come from the settings file, so a hotel can end with its manager
+// The steps come from the settings file, so one company can end with its team lead
 // and a software company with its head of support. When a step is reached, the
 // people before it can still accept: the circle grows, it does not move.
 //
@@ -15,9 +15,10 @@
 // database and calls onChange(), which makes the rules easy to test.
 
 import crypto from 'node:crypto';
-import { hash, newSecret } from './db.js';
+import { hash, newSecret, BY_LINK } from './db.js';
 import { maskCards } from './safety.js';
 
+export const helperId = (escalationId) => `esc-${escalationId}`;
 const clip = (v, max) => maskCards(String(v ?? '').replace(/\s+/g, ' ').trim()).slice(0, max);
 
 export class Desk {
@@ -109,7 +110,7 @@ export class Desk {
     this.db.prepare(`INSERT INTO requests
       (id, org_id, token_hash, customer_name, category, description, booking_ref, state, step, step_deadline, created_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, 'routing', 0, ?, ?)`)
-      .run(id, this.org.id, hash(token), clip(name, 40) || 'Guest', category, clip(description, 500), clip(bookingRef, 40),
+      .run(id, this.org.id, hash(token), clip(name, 40) || 'Customer', category, clip(description, 500), clip(bookingRef, 40),
         this.deadline(0, now), now);
     this.log('request.created', { requestId: id, detail: category, now });
     this.route(now);
@@ -185,6 +186,7 @@ export class Desk {
     const state = inSession ? 'completed' : req.state === 'unavailable' ? 'unavailable' : 'cancelled';
     this.db.prepare('UPDATE requests SET state = ?, resolved = ?, step_deadline = NULL, ended_at = ? WHERE id = ? AND org_id = ?')
       .run(state, resolved === null ? null : Number(resolved), now, id, this.org.id);
+    this.closeEscalation(id);
     this.log(inSession ? 'session.ended' : 'request.cancelled', { requestId: id, detail: by, now });
     this.route(now);
     return true;
@@ -196,9 +198,99 @@ export class Desk {
     const ok = this.db.prepare("UPDATE requests SET state = 'routing', step = 0, assigned_to = NULL, accepted_at = NULL, step_deadline = ? WHERE id = ? AND org_id = ? AND state IN ('accepted','active')")
       .run(this.deadline(0, now), id, this.org.id).changes === 1;
     if (ok) {
+      this.closeEscalation(id);
       this.log('request.released', { requestId: id, staffId: req.assigned_to, detail: 'staff disconnected', now });
       this.route(now);
     }
+  }
+
+  // ---------------- escalation ----------------
+  // While the call goes on, the staff member asks other people for help. Each
+  // gets a private link. The first to join is held in a waiting room, and only
+  // when the staff member says so does the customer move over to them.
+  //
+  //   open -> ready -> done        (closed: call ended or cancelled, expired: no answer)
+  escalation(requestId) {
+    return this.db.prepare("SELECT * FROM escalations WHERE org_id = ? AND request_id = ? AND state IN ('open','ready')").get(this.org.id, requestId);
+  }
+  openEscalations() {
+    return this.db.prepare("SELECT * FROM escalations WHERE org_id = ? AND state IN ('open','ready')").all(this.org.id);
+  }
+  invites(escalationId) {
+    return this.db.prepare('SELECT * FROM invites WHERE escalation_id = ? ORDER BY rowid').all(escalationId);
+  }
+  // The invite together with its escalation, or undefined.
+  invite(tokenHash) {
+    return this.db.prepare('SELECT * FROM invites i JOIN escalations e ON e.id = i.escalation_id WHERE i.token_hash = ? AND e.org_id = ?').get(tokenHash, this.org.id);
+  }
+
+  // `to` = positions in the company's own list. Returns the new links, which
+  // are only known now, or null if this person has no call or already asked.
+  escalate(staffId, { note, to, slack = false }, now = Date.now()) {
+    const req = this.assignment(staffId);
+    const text = maskCards(String(note ?? '').trim()).slice(0, 500);
+    const people = (this.org.escalation?.people || []).filter((_, i) => Array.isArray(to) && to.includes(i));
+    if (!req || !text || (!people.length && !slack) || this.escalation(req.id)) return null;
+    const id = crypto.randomUUID();
+    const expires = now + (this.org.escalation.seconds || 300) * 1000;
+    this.db.prepare("INSERT INTO escalations (id, org_id, request_id, asked_by, note, state, created_at, expires_at) VALUES (?, ?, ?, ?, ?, 'open', ?, ?)")
+      .run(id, this.org.id, req.id, staffId, text, now, expires);
+    const targets = people.map((p) => ({ name: p.name, label: p.label || '', channel: p.email ? 'email' : 'link', email: p.email }));
+    if (slack) targets.push({ name: '', label: 'Slack', channel: 'slack' });
+    const links = targets.map((t) => {
+      const token = newSecret();
+      this.db.prepare('INSERT INTO invites (token_hash, escalation_id, name, label, channel, delivery) VALUES (?, ?, ?, ?, ?, ?)')
+        .run(hash(token), id, t.name, t.label, t.channel, t.channel === 'link' ? 'copy' : 'sending');
+      return { ...t, token, tokenHash: hash(token) };
+    });
+    this.log('escalation.asked', { requestId: req.id, staffId, detail: String(links.length), now });
+    return { req, note: text, links };
+  }
+  delivered(tokenHash, delivery) {
+    this.db.prepare('UPDATE invites SET delivery = ? WHERE token_hash = ?').run(delivery, tokenHash);
+    this.onChange();
+  }
+
+  // Someone pressed Join. As with accept(), only one UPDATE can match.
+  take(tokenHash, typedName, now = Date.now()) {
+    const inv = this.invite(tokenHash);
+    const name = inv && (inv.name || clip(typedName, 30));
+    if (!name) return false;
+    const won = this.db.prepare("UPDATE escalations SET state = 'ready', taken_invite = ? WHERE id = ? AND state = 'open' AND expires_at > ?").run(tokenHash, inv.id, now).changes === 1;
+    if (won) {
+      // They become a staff member for this one call only.
+      this.db.prepare("INSERT INTO staff (org_id, id, name, step, key_hash) VALUES (?, ?, ?, ?, ?) ON CONFLICT (org_id, id) DO UPDATE SET name = excluded.name, active = 1")
+        .run(this.org.id, helperId(inv.id), name, BY_LINK, hash(newSecret()));
+      this.log('escalation.accepted', { requestId: inv.request_id, staffId: helperId(inv.id), now });
+    }
+    this.onChange();
+    return won;
+  }
+  // They left the waiting room before being brought in, so others may join again.
+  untake(escalationId, now = Date.now()) {
+    if (this.db.prepare("UPDATE escalations SET state = 'open', taken_invite = NULL, expires_at = MAX(expires_at, ?) WHERE id = ? AND state = 'ready'").run(now + 60_000, escalationId).changes) this.onChange();
+  }
+
+  // The customer moves from this staff member to the one in the waiting room.
+  handOver(staffId, now = Date.now()) {
+    const req = this.assignment(staffId);
+    const esc = req && this.escalation(req.id);
+    if (esc?.state !== 'ready') return null;
+    const to = helperId(esc.id);
+    const ok = this.db.prepare("UPDATE requests SET assigned_to = ? WHERE id = ? AND org_id = ? AND assigned_to = ? AND state IN ('accepted','active')").run(to, req.id, this.org.id, staffId).changes === 1;
+    if (!ok) return null;
+    this.db.prepare("UPDATE escalations SET state = 'done' WHERE id = ?").run(esc.id);
+    this.log('escalation.handed_over', { requestId: req.id, staffId: to, now });
+    this.route(now);
+    return this.staff(to).name;
+  }
+  // The private note that came with a call, for the person who took it over.
+  handoverNote(staffId) {
+    const esc = this.db.prepare("SELECT * FROM escalations WHERE org_id = ? AND 'esc-' || id = ?").get(this.org.id, staffId);
+    return esc ? { from: this.staff(esc.asked_by)?.name || 'A colleague', note: esc.note } : null;
+  }
+  closeEscalation(requestId, state = 'closed') {
+    return this.db.prepare("UPDATE escalations SET state = ? WHERE org_id = ? AND request_id = ? AND state IN ('open','ready')").run(state, this.org.id, requestId).changes === 1;
   }
 
   // ---------------- routing ----------------
