@@ -164,7 +164,7 @@ function update(s) {
   $('me-role').textContent = me.step;
   $('presence').dataset.ready = ready;
   $('my-title').textContent = ready ? 'You are available' : on ? 'One more step' : 'You are away';
-  $('my-state').textContent = ready ? (me.isLast ? 'You are the last step. A request only reaches you when nobody before you took it.' : me.canRing ? 'New requests ring here and on your phone, even when the app is closed.' : 'New requests ring here.') : on ? 'Agree to be on call to receive requests.' : 'Switch on to receive requests.';
+  $('my-state').textContent = ready ? (me.isLast ? 'You are the last step. A request only reaches you when nobody before you took it.' : me.canRing ? 'New requests ring here and on your phone, even when the app is closed.' : isApp ? 'Alerts are off, so requests only ring while this app is open.' : 'New requests ring here.') : on ? 'Agree to be on call to receive requests.' : 'Switch on to receive requests.';
   $('toggle-status').setAttribute('aria-checked', on);
   $('opt-in').hidden = !me.mustAgree;
   $('toggle-opt-in').textContent = me.optedIn ? 'Stop being on call' : 'I agree, add me';
@@ -263,6 +263,9 @@ function alertStaff(category) {
 $('toggle-status').onclick = () => {
   audio ??= new AudioContext(); // browsers only allow sound after a click
   if (!isApp && window.Notification?.permission === 'default') Notification.requestPermission();
+  // Switching on without alerts makes little sense on a phone, so this one tap
+  // does both. Phones only show the permission question right after a tap.
+  if (isApp && state.me.status !== 'available' && $('alerts').dataset.on !== 'true') turnOnAlerts();
   link.send({ type: 'status', status: state.me.status === 'available' ? 'away' : 'available' });
 };
 $('toggle-opt-in').onclick = () => link.send({ type: 'opt_in', yes: !state.me.optedIn });
@@ -422,10 +425,14 @@ function drawPhone() {
   $('phone-connect').textContent = me.canRing ? 'Connect another phone' : 'Connect my phone';
   if (!appUrl) showSteps(false);
   $('alerts').hidden = !isApp;
-  const on = me.thisPhone === 'alerts';
+  // Someone may have blocked alerts in the phone settings since, so check both.
+  const on = me.thisPhone === 'alerts' && window.Notification?.permission === 'granted';
+  $('alerts').dataset.on = on;
+  $('alerts-title').textContent = on ? 'Alerts are on' : 'Alerts are off on this phone';
   $('alerts-on').hidden = on;
   $('alerts-test').hidden = !on;
-  if (!asking) $('alerts-text').textContent = on ? 'On. When you are available, requests ring here even with the app closed.' : 'Off. Turn them on so requests reach you when the app is closed.';
+  if (!asking) $('alerts-text').textContent = on ? 'When you are available, requests ring here even with the app closed.' : 'You will miss requests when the app is closed.';
+  if (isApp) keepAlertsOn();
 }
 $('phone-connect').onclick = () => link.send({ type: 'phone_code' });
 function showCode(code) {
@@ -443,14 +450,14 @@ $('phone-close').onclick = () => showSteps(false);
 const keyBytes = (key) => Uint8Array.from(atob(key.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
 
 let asking = false;
-$('alerts-on').onclick = async () => {
+async function turnOnAlerts() {
   asking = true;
   const say = (text) => ($('alerts-text').textContent = text);
   try {
     if (!pushKey) await loadInvite();
     if (!pushKey) return say('Could not reach the server. Try again in a moment.');
     if (!('serviceWorker' in navigator) || !window.PushManager) return say('This browser cannot receive alerts. On an iPhone, open liveConnect from the home screen icon.');
-    if ((await Notification.requestPermission()) !== 'granted') return say('Alerts are blocked. Allow notifications for liveConnect in your phone settings, then try again.');
+    if ((await Notification.requestPermission()) !== 'granted') return say('Alerts are blocked on this phone. Open its settings, then Notifications, then liveConnect, and allow them.');
     say('Turning on.');
     await navigator.serviceWorker.register('/sw.js');
     const worker = await navigator.serviceWorker.ready;
@@ -464,7 +471,20 @@ $('alerts-on').onclick = async () => {
   } finally {
     setTimeout(() => (asking = false), 8000);
   }
-};
+}
+$('alerts-on').onclick = turnOnAlerts;
+
+// Nobody should have to remember this. If this phone allowed alerts before, for
+// example for another person, turn them on again without asking. Tried once per
+// opening, so a phone that refuses is not asked over and over.
+let kept = false;
+async function keepAlertsOn() {
+  if (kept || asking || window.Notification?.permission !== 'granted') return;
+  kept = true;
+  const worker = await navigator.serviceWorker?.getRegistration();
+  const alive = await worker?.pushManager?.getSubscription();
+  if (!alive || state.me.thisPhone !== 'alerts') turnOnAlerts();
+}
 $('alerts-test').onclick = () => {
   link.send({ type: 'phone_test' });
   toast('Close the app or lock your phone now. The test arrives in 5 seconds.');

@@ -366,3 +366,12 @@ dialog form { display: grid; gap: 10px; margin-top: 20px; }
   .activity > section:nth-child(-n + 2) { grid-column: 1 / -1; }
   #totals { grid-template-columns: repeat(6, auto); }
 }
+
+/* ---------- alerts on this phone: loud at the top while off, quiet below once on ---------- */
+#alerts { display: grid; gap: 10px; justify-items: start; padding: 18px; border-radius: 22px; background: #fff; }
+#alerts p { color: var(--slate); font-size: 15px; }
+#alerts[data-on="true"] { order: 1; }
+#alerts[data-on="false"] { background: var(--stop); color: #fff; }
+#alerts[data-on="false"] p { color: #fff; }
+#alerts[data-on="false"] #alerts-on { width: 100%; background: #fff; border-color: #fff; color: #000; }
+@media (min-width: 900px) { #alerts { grid-column: 1 / -1; } }

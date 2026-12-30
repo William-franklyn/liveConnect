@@ -111,7 +111,7 @@ Staff can put liveConnect on their phone's home screen. Their phone then rings w
 1. Start with a public address: `npm start -- --online`. A phone will not install the app from a Wi-Fi address.
 2. On the admin page, press **Connect my phone** and scan the code.
 3. iPhone (iOS 16.4 or newer): tap Share, then **Add to Home Screen**, and open liveConnect from there. Android: just continue in the browser.
-4. Type the six digit code, press **Turn on alerts**, and turn on the availability switch.
+4. Type the six digit code and turn on the availability switch. The same tap asks to allow alerts. If alerts are off, a red reminder stays at the top of the app.
 5. Press **Send me a test** and lock the phone.
 
 The phone rings every 4 seconds until someone accepts. It also stops when you decline or switch off, when the customer leaves, or when the last step runs out of time. An open dashboard keeps sounding too.

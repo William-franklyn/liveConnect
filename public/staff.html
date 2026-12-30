@@ -61,6 +61,12 @@
     <p id="link-lost" class="strip" hidden>Connection lost. You will not receive requests until it is back.</p>
 
     <main class="desk">
+      <section id="alerts" hidden>
+        <h2 id="alerts-title"></h2>
+        <p id="alerts-text" role="status"></p>
+        <button id="alerts-on" class="primary">Turn on alerts</button>
+        <button id="alerts-test">Send me a test</button>
+      </section>
       <section class="queue">
         <div id="presence">
           <div><h1 id="my-title"></h1><p id="my-state"></p></div>
@@ -74,12 +80,6 @@
           <h2>Being on call</h2>
           <p>You are only asked when the people before you could not answer. You can decline any request and stop at any time. Customers see your display name, never your phone number.</p>
           <button id="toggle-opt-in"></button>
-        </section>
-        <section id="alerts" hidden>
-          <h2>Alerts on this phone</h2>
-          <p id="alerts-text"></p>
-          <button id="alerts-on" class="primary">Turn on alerts</button>
-          <button id="alerts-test">Send me a test</button>
         </section>
         <section id="invite" class="code-card" hidden>
           <img id="qr" alt="QR code that opens the customer help page" width="116" height="116">
