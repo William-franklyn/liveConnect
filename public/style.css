@@ -131,9 +131,9 @@ legend { padding: 0; margin-bottom: 10px; }
 /* ---------- city photo behind the pages. Words sit on white or on a dark shade, never on the bare photo ---------- */
 #backdrop { position: fixed; inset: 0; z-index: -1; background: #1a1a1a; overflow: hidden; }
 #backdrop img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-#backdrop::after { content: ""; position: absolute; inset: 0; background: linear-gradient(#000000a6, #00000059 45%, #00000073); }
+#backdrop::after { content: ""; position: absolute; inset: 0; background: linear-gradient(#0009, #0000 26%); }
 .in-call #backdrop { display: none; }
-.guest .bar, .guest .intro { color: #fff; }
+.guest .bar, .guest .intro { color: #fff; text-shadow: 0 1px 3px #000000b3, 0 2px 22px #000000b3; }
 #city { margin-left: auto; font-size: 15px; }
 .guest .presence::before { background: transparent; border-color: #fff; }
 .guest .presence[data-status="now"]::before, .guest .presence[data-status="backup"]::before { background: #fff; box-shadow: 0 0 0 4px #ffffff45; }
@@ -145,6 +145,18 @@ legend { padding: 0; margin-bottom: 10px; }
 .desk aside { gap: 16px; }
 .queue { align-self: start; }
 #presence { margin-bottom: 26px; }
+@media (min-width: 900px) { .guest:has(#ask:not([hidden])) { background: linear-gradient(90deg, #000000b8, #00000059 40%, #0000 62%); min-height: 100vh; } }
+@media (max-width: 899px) {
+  /* The city fills the top of the phone and the cards start below its skyline. */
+  body { background: #000; }
+  #backdrop { bottom: auto; height: 58vh; height: 58svh; }
+  #backdrop::after { background: linear-gradient(#0009, #0000 26%, #0000 48%, #000000c4 82%, #000); }
+  .guest #ask { margin-top: 0; }
+  .guest .intro { min-height: calc(47vh - 68px); min-height: calc(47svh - 68px); align-content: end; }
+  .guest .center, #signin { margin-top: 36vh; margin-top: 36svh; }
+  .staff #signin { margin-top: 42svh; }
+  .desk { margin-top: 20svh; }
+}
 @media (min-width: 900px) { .sheet { border: 0; padding: 34px; } .desk { grid-template-columns: 1fr 300px; gap: 20px; } .queue { padding: 26px; min-height: 380px; } }
 
 /* ---------- the call. It always fits the screen exactly: nothing to scroll to ---------- */

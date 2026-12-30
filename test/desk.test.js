@@ -375,7 +375,7 @@ test('the QR code appears once the customer address is known', async (t) => {
 
 test('all ten city photos exist in both sizes', async (t) => {
   const { base } = await start(t);
-  const list = fs.readFileSync(new URL('../public/backdrop.js', import.meta.url), 'utf8').match(/CITIES = \[(.*?)\]/)[1].match(/[a-z-]+/g);
+  const list = fs.readFileSync(new URL('../public/backdrop.js', import.meta.url), 'utf8').match(/CITIES = (.*);/)[1].match(/[a-z-]+/g);
   assert.equal(list.length, 10);
   for (const city of list) for (const size of ['', '-phone']) {
     const res = await fetch(`http://${base}/cities/${city}${size}.webp`);
