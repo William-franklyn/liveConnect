@@ -89,7 +89,7 @@ function update(s) {
   } else if (s.state === 'accepted' || s.state === 'active') {
     show('call');
     call.start(s.iceServers);
-    call.setPeer(org.name, s.helperOnline); // the brand from the settings file
+    call.setPeer(org.name, s.helper, s.helperOnline);
     helper = s.helper;
   } else over(s.state === 'cancelled' ? 'Your request was cancelled' : 'Session ended. Thank you for getting in touch');
 }

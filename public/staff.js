@@ -8,6 +8,7 @@ let sessionId = null;
 let known = new Set(); // offers we already alerted about
 let receivedAt = 0;
 let customerUrl = '';
+let brand = '';
 const call = new Call({ isStaff: true, send: (m) => link?.send(m) });
 $('panel-extra').append($('request')); // the request sits above the chat during a call
 
@@ -79,7 +80,8 @@ function signIn(login) {
 async function loadInvite() {
   try {
     const { customerUrl: url, name } = await (await fetch('/api/config')).json();
-    $('org').textContent = name;
+    $('org').textContent = brand = name;
+    if ($('brand')) $('brand').textContent = name; // in case a call opened before this arrived
     if (url === customerUrl) return;
     customerUrl = url;
     $('qr').src = `/qr.svg?${Date.now()}`;
@@ -121,7 +123,7 @@ function update(s) {
     $('request-text').textContent = session.description || 'No description given.';
     $('request-ref').textContent = session.bookingRef ? `Reference ${session.bookingRef}. Not verified, so check it before sharing private details.` : 'No reference given. Identity not verified.';
     $('request-trail').textContent = trailText(session.trail);
-    call.setPeer(session.customer, session.customerOnline);
+    call.setPeer(brand, session.customer, session.customerOnline);
     if (sessionId && sessionId !== session.id) call.stop();
     call.start(s.iceServers);
     sessionId = session.id;

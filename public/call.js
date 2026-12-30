@@ -117,8 +117,9 @@ export class Call {
     }, { passive: false });
   }
 
-  setPeer(name, online) {
-    $('peer').textContent = name;
+  // The brand goes at the top. The person's name goes on their own picture.
+  setPeer(brand, name, online) {
+    $('brand').textContent = brand;
     $('avatar').textContent = initials(name);
     $('remote-label').textContent = name;
     $('chat-empty-name').textContent = name;
@@ -412,7 +413,7 @@ const maxButton = `<button type="button" class="max-btn" aria-label="Full screen
 const VIEW = `
   <div class="call-main">
     <div class="call-top">
-      <div><strong id="peer"></strong><span id="call-status" role="status"></span></div>
+      <div><strong id="brand"></strong><span id="call-status" role="status"></span></div>
       <span id="call-time"></span>
     </div>
     <p id="sharing" hidden>You are sharing your screen <button type="button" id="stop-sharing">Stop sharing</button></p>
