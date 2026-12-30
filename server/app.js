@@ -11,11 +11,12 @@ import QRCode from 'qrcode';
 import { openDb, syncStaff, checkOrg, everyone } from './db.js';
 import { Desk } from './desk.js';
 import { Hub } from './hub.js';
-import { RateLimit, clientIp, pinOk } from './safety.js';
+import { createPusher } from './push.js';
+import { RateLimit, clientIp, isLocal, pinOk } from './safety.js';
 
 const PUBLIC = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.webp': 'image/webp' };
-const PAGES = { '/': 'index.html', '/help': 'help.html', '/admin': 'staff.html', '/staff': 'staff.html', '/join': 'staff.html' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.webp': 'image/webp', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
+const PAGES = { '/': 'index.html', '/help': 'help.html', '/admin': 'staff.html', '/staff': 'staff.html', '/join': 'staff.html', '/app': 'staff.html' };
 const HEADERS = {
   'cache-control': 'no-cache',
   'x-content-type-options': 'nosniff',
@@ -24,14 +25,19 @@ const HEADERS = {
   'content-security-policy': "default-src 'self'; connect-src 'self' ws: wss:; media-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'",
 };
 
-export function createApp({ org, dbFile, newKeys = false, tls = null, iceServers = [], timing = {}, notify = {} }) {
+export function createApp({ org, dbFile, newKeys = false, tls = null, iceServers = [], timing = {}, notify = {}, pusher = null }) {
   checkOrg(org);
   const db = openDb(dbFile);
   const issuedKeys = syncStaff(db, org, { newKeys });
   const desk = new Desk(db, org);
   // The address customers should open. index.js fills it in once it knows it.
   let customerUrl = '';
-  const hub = new Hub(desk, { iceServers, notify, linkBase: () => (customerUrl ? new URL(customerUrl).origin : ''), ...timing });
+  let isPublic = false; // phones only install the staff app from a real public address
+  const origin = () => (customerUrl ? new URL(customerUrl).origin : '');
+  pusher ??= createPusher(dbFile === ':memory:' ? null : path.join(path.dirname(dbFile), 'push-keys.json'));
+  const hub = new Hub(desk, { iceServers, notify, pusher, linkBase: origin, ...timing });
+  const codeTries = new RateLimit(5, 10 * 60_000);
+  const allCodeTries = new RateLimit(30, 10 * 60_000); // for everyone together, against guessing from many addresses
   const newRequests = new RateLimit(5, 10 * 60_000); // 5 requests per address per 10 minutes
 
   const json = (res, status, body) => {
@@ -41,10 +47,10 @@ export function createApp({ org, dbFile, newKeys = false, tls = null, iceServers
 
   const handler = async (req, res) => {
     const { pathname } = new URL(req.url, 'http://x');
-    if (req.method === 'GET' && pathname === '/api/config') return json(res, 200, { name: org.name, referenceLabel: org.referenceLabel, demo: org.demo, categories: org.categories, customerUrl });
-    if (req.method === 'GET' && pathname === '/qr.svg' && customerUrl) {
+    if (req.method === 'GET' && pathname === '/api/config') return json(res, 200, { name: org.name, referenceLabel: org.referenceLabel, demo: org.demo, categories: org.categories, customerUrl, appUrl: isPublic ? `${origin()}/app` : '', pushKey: pusher.publicKey });
+    if (req.method === 'GET' && (pathname === '/qr.svg' || pathname === '/qr-app.svg') && customerUrl) {
       res.writeHead(200, { ...HEADERS, 'content-type': 'image/svg+xml' });
-      return res.end(await QRCode.toString(customerUrl, { type: 'svg', margin: 2 }));
+      return res.end(await QRCode.toString(pathname === '/qr-app.svg' ? `${origin()}/app` : customerUrl, { type: 'svg', margin: 2 }));
     }
     if (req.method === 'GET' && pathname === '/api/availability') {
       res.setHeader('access-control-allow-origin', '*'); // the widget asks from the hotel's own website
@@ -53,8 +59,15 @@ export function createApp({ org, dbFile, newKeys = false, tls = null, iceServers
     // Admin page: check the PIN, then say who you can sign in as.
     if (req.method === 'POST' && pathname === '/api/admin') {
       const body = await readBody(req, 1024).then(JSON.parse).catch(() => null);
-      if (!pinOk(req, body?.pin)) return json(res, 403, { error: req.headers['cf-connecting-ip'] ? 'The admin page only works on the laptop or its Wi-Fi.' : 'Wrong PIN.' });
+      if (!pinOk(req, body?.pin)) return json(res, 403, { error: !isLocal(req) ? 'The admin page only works on the laptop or its Wi-Fi.' : 'Wrong PIN.' });
       return json(res, 200, { staff: everyone(org).map(({ id, name, step }) => ({ id, name, step: org.steps[step].name })) });
+    }
+    // A phone types the short code from the dashboard and gets its own key.
+    if (req.method === 'POST' && pathname === '/api/phone') {
+      const body = await readBody(req, 1024).then(JSON.parse).catch(() => null);
+      if (!codeTries.allow(clientIp(req)) || !allCodeTries.allow('all')) return json(res, 429, { error: 'Too many tries. Please wait a few minutes.' });
+      const key = hub.useCode(body?.code);
+      return key ? json(res, 200, { key }) : json(res, 403, { error: 'That code is wrong or has expired. Get a new one from the dashboard.' });
     }
     if (req.method === 'POST' && pathname === '/api/requests') {
       let body;
@@ -70,7 +83,7 @@ export function createApp({ org, dbFile, newKeys = false, tls = null, iceServers
         return json(res, 400, { error: err.message });
       }
     }
-    const file = PAGES[pathname] || (/^\/(fonts\/|cities\/)?[\w-]+\.(js|css|svg|woff2|webp)$/.test(pathname) ? pathname.slice(1) : null);
+    const file = PAGES[pathname] || (/^\/(fonts\/|cities\/)?[\w-]+\.(js|css|svg|woff2|webp|png|webmanifest)$/.test(pathname) ? pathname.slice(1) : null);
     if (req.method !== 'GET' || !file) return json(res, 404, { error: 'Not found' });
     fs.readFile(path.join(PUBLIC, file), (err, data) => {
       if (err) return json(res, 404, { error: 'Not found' });
@@ -92,7 +105,7 @@ export function createApp({ org, dbFile, newKeys = false, tls = null, iceServers
     db, desk, hub, issuedKeys,
     server: servers[0],
     secureServer: servers[1] || null,
-    setCustomerUrl(url) { customerUrl = url; },
+    setCustomerUrl(url, { online = false } = {}) { customerUrl = url; isPublic = online; },
     async close() {
       hub.close();
       await Promise.all(servers.map((s) => new Promise((done) => { s.close(done); s.closeAllConnections(); })));

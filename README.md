@@ -32,7 +32,8 @@ To see the whole journey:
 | Command | What it does |
 | :--- | :--- |
 | `npm start -- --online` | Also makes a free public link (needs `cloudflared`), so a customer in another country can join |
-| `npm start -- --new-keys` | Prints private links for staff who join from outside your Wi-Fi, and cancels old ones |
+| `npm start -- --url https://...` | Uses a permanent address you already have (see [Alerts on phones](#alerts-on-phones)) |
+| `npm start -- --new-keys` | Prints private links for staff who join from outside your Wi-Fi, and cancels old ones, connected phones included |
 | `npm start -- --config config/hotel.json` | Runs the hotel version |
 | `npm run report` | Shows how many people reached a human, and how many went all the way to the last step |
 | `npm test` | Runs the automated tests |
@@ -99,6 +100,22 @@ Sending needs a one-time setup. Copy `.env.example` to `.env` and fill in what y
 
 Specialists outside your Wi-Fi need `--online`, because the links use the same address as the customer link.
 
+## Alerts on phones
+
+Staff can put liveConnect on their phone's home screen. Their phone then rings when someone needs help, even with the app closed. It is free and there is no app store.
+
+1. Start with a public address: `npm start -- --online`. A phone will not install the app from a Wi-Fi address.
+2. On the admin page, press **Connect my phone** and scan the code.
+3. iPhone (iOS 16.4 or newer): tap Share, then **Add to Home Screen**, and open liveConnect from there. Android: just continue in the browser.
+4. Type the six digit code, press **Turn on alerts**, and turn on the availability switch.
+5. Press **Send me a test** and lock the phone.
+
+The phone rings up to three times, 10 seconds apart, until someone accepts. Turn the switch off to stop alerts.
+
+**A free alert cannot ring through silent mode.** Only an app from the App Store or a real phone call can.
+
+**The address must stay the same.** The app and its alerts belong to one address, and `--online` gives a new one every start, so it is only good for a test. For a free permanent address, install [Tailscale](https://tailscale.com/docs/features/tailscale-funnel), run `tailscale funnel 8080` in one window, and start liveConnect in another with the address it prints: `npm start -- --url https://your-laptop.your-name.ts.net`. The laptop must stay on. A real business needs a proper server.
+
 ## How a request moves
 
 ```mermaid
@@ -121,6 +138,7 @@ stateDiagram-v2
 | :--- | :--- |
 | `server/desk.js` | The rules: who can be asked, who wins, when to climb the chain |
 | `server/hub.js` | Live connections. Passes chat and call setup between the two people in a session |
+| `server/push.js`, `public/sw.js` | Alerts on phones: sending them, and showing them on the phone |
 | `server/notify.js` | Sends escalation links by email and Slack |
 | `server/db.js` | Tables (SQLite, built into Node) and staff keys |
 | `server/app.js` | Serves pages and the small API |
@@ -139,6 +157,8 @@ stateDiagram-v2
 - **The call is direct.** Voice and video go browser to browser over WebRTC (or through a TURN relay if you set one). The server only introduces the two sides, so a call continues even while the server restarts.
 - **No call collisions.** Staff always offer and customers always answer. Three empty lanes (mic, camera, screen) are agreed at the start, and `replaceTrack()` fills them later.
 - **Two specialists press Join together.** The same trick as Accept: one `UPDATE ... WHERE state = 'open'`, so only one can win.
+- **Phone alerts use web push.** Each browser gives us a private delivery address run by Apple, Google or Mozilla. The message is encrypted so only that phone can read it, and it holds only the topic, because alerts show on a locked screen. If the app was removed, the service says so and we forget that phone.
+- **A phone is not a person.** When only phones can be reached, customers read "we can alert someone on their phone", not "a person is available now".
 - **Opening an invite does not use it up.** Mail programs open links by themselves to scan them, so joining needs a press.
 - **The note stays private.** The server never sends it, or the list of people, to the customer. Emails and Slack leave out the customer's name.
 - **Handing over is one change in the database.** The request gets a new owner, so the old one is out at once. The two browsers then set up a new direct call.
@@ -155,9 +175,9 @@ stateDiagram-v2
 ## Limits
 
 - Customer identity is not verified yet.
-- **The admin PIN is `0000` and visible in the code, so it is for demos only.** It is refused through the public link, but anyone on your Wi-Fi can use it. Real accounts must replace it.
+- **The admin PIN is `0000` and visible in the code, so it is for demos only.** It is refused through any public address, but anyone on your Wi-Fi can use it. Real accounts must replace it.
 - There is no team lead screen.
-- Everyone in the chain, the team lead included, must keep the dashboard open. There are no phone or WhatsApp alerts yet.
+- Everyone in the chain, the team lead included, must keep the dashboard open or have a connected phone. There are no phone calls or WhatsApp alerts yet.
 - One server runs one company at a time.
 - There is no deletion schedule for stored requests yet.
 - Strict networks need a TURN relay: set `TURN_URL`, `TURN_USERNAME` and `TURN_CREDENTIAL`.

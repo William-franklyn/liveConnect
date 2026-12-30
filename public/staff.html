@@ -6,6 +6,9 @@
 <title>Staff</title>
 <link rel="preload" href="/fonts/onest-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="icon" href="/logo.svg">
+<link rel="manifest" href="/app.webmanifest">
+<link rel="apple-touch-icon" href="/icon-180.png">
+<meta name="apple-mobile-web-app-title" content="liveConnect">
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
@@ -16,6 +19,15 @@
     <p id="signin-text" role="status">Enter the admin PIN.</p>
     <form id="signin-form"><input id="pin" type="password" inputmode="numeric" maxlength="4" autocomplete="off" aria-label="Admin PIN"><button class="primary wide">Continue</button></form>
     <div id="who" hidden></div>
+    <ol id="install" hidden>
+      <li>Tap the Share button. On newer iPhones, tap the three dots first.</li>
+      <li>Choose <b>Add to Home Screen</b>, then <b>Add</b>.</li>
+      <li>Open <b>liveConnect</b> from your home screen.</li>
+    </ol>
+    <form id="code-form" hidden>
+      <input id="code" inputmode="numeric" maxlength="8" autocomplete="one-time-code" placeholder="000000" aria-label="Six digit code">
+      <button class="primary wide">Connect this phone</button>
+    </form>
   </main>
 
   <main id="join" class="center" hidden>
@@ -52,6 +64,18 @@
           <h2>Being on call</h2>
           <p>You are only asked when the people before you could not answer. You can decline any request and stop at any time. Customers see your display name, never your phone number.</p>
           <button id="toggle-opt-in"></button>
+        </section>
+        <section id="alerts" hidden>
+          <h2>Alerts on this phone</h2>
+          <p id="alerts-text"></p>
+          <button id="alerts-on" class="primary">Turn on alerts</button>
+          <button id="alerts-test">Send me a test</button>
+        </section>
+        <section id="phone" hidden>
+          <h2>Get alerts on your phone</h2>
+          <p id="phone-text"></p>
+          <button id="phone-connect">Connect my phone</button>
+          <div id="phone-steps" hidden><img id="phone-qr" alt="QR code that opens the staff app" width="208" height="208"><p>Then type this code in the app. It works once, for 10 minutes.</p><strong id="phone-code"></strong></div>
         </section>
         <section id="invite" hidden>
           <h2>Customer code</h2>

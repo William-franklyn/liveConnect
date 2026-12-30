@@ -3,16 +3,18 @@
 // The hub sends everyone their current state and passes chat and WebRTC setup
 // messages between the two people in a session, and only those two.
 
+import crypto from 'node:crypto';
 import { WebSocketServer, WebSocket } from 'ws';
 import { helperId } from './desk.js';
 import { BY_LINK, hash } from './db.js';
+import { cleanSubscription } from './push.js';
 import { RateLimit, maskCards, pinOk } from './safety.js';
 
 const REPLACED = 4001; // opened somewhere else
 const DENIED = 4003; // bad key or token
 
 export class Hub {
-  constructor(desk, { iceServers = [], tickMs = 1000, customerGraceMs = 45000, staffGraceMs = 30000, returnMs = 8000, notify = {}, linkBase = () => '' } = {}) {
+  constructor(desk, { iceServers = [], tickMs = 1000, customerGraceMs = 45000, staffGraceMs = 30000, returnMs = 8000, notify = {}, pusher = null, ringMs = 10000, testMs = 5000, linkBase = () => '' } = {}) {
     this.desk = desk;
     this.iceServers = iceServers;
     this.customerGraceMs = customerGraceMs;
@@ -24,6 +26,11 @@ export class Hub {
     this.links = new Map(); // invite token hash -> its address, for the Copy button. Only in memory.
     this.history = new Map(); // request id -> chat so far. Only in memory, gone when the session ends.
     this.notify = notify;
+    this.pusher = pusher;
+    this.ringMs = ringMs;
+    this.testMs = testMs;
+    this.rung = new Map(); // "request id:staff id" -> how often their phone rang, and when
+    this.codes = new Map(); // short code -> who it connects a phone for. Only in memory.
     this.linkBase = linkBase;
     this.askLimit = new RateLimit(5, 10 * 60_000); // so nobody's inbox gets flooded
     this.missing = new Map(); // "c:id" or "s:id" -> when we first noticed they were gone
@@ -62,7 +69,7 @@ export class Hub {
       const req = msg?.requestToken ? this.desk.requestByToken(msg.requestToken) : null;
       // Keys and tokens are 24 random bytes, so guessing one is not realistic.
       if ((!person && !req) || person?.step === BY_LINK) return ws.close(DENIED, 'Not recognised');
-      if (person) this.join(ws, this.staff, person.id, (m) => this.fromStaff(person.id, m));
+      if (person) this.join(ws, this.staff, person.id, (m) => this.fromStaff(person.id, m), msg.staffKey ? hash(msg.staffKey) : null);
       else this.join(ws, this.customers, req.id, (m) => this.fromCustomer(req.id, m));
     });
   }
@@ -80,7 +87,8 @@ export class Hub {
     });
   }
 
-  join(ws, map, id, handle) {
+  join(ws, map, id, handle, keyHash = null) {
+    ws.keyHash = keyHash; // which phone this is, if it is one
     map.get(id)?.close(REPLACED, 'Opened somewhere else');
     map.set(id, ws);
     const chatLimit = new RateLimit(10, 5000);
@@ -116,6 +124,7 @@ export class Hub {
   fromStaff(id, msg) {
     if (msg.type === 'status') return this.desk.setStatus(id, msg.status);
     if (msg.type === 'opt_in') return this.desk.setOptIn(id, msg.yes === true);
+    if (msg.type.startsWith?.('phone_')) return this.fromPhone(id, msg);
     if (msg.type === 'decline') return this.desk.decline(String(msg.id), id);
     if (msg.type === 'accept') {
       if (!this.desk.accept(String(msg.id), id)) send(this.staff.get(id), { type: 'notice', text: 'That request was already taken or closed.' });
@@ -134,6 +143,55 @@ export class Hub {
       const name = this.desk.handOver(id);
       if (name) send(this.staff.get(id), { type: 'toast', text: `${name} is with the customer now.` });
     } else this.pass(msg, this.staff.get(id), this.customers.get(req.id), req, id);
+  }
+
+  // ---------------- phones ----------------
+  fromPhone(staffId, msg) {
+    const ws = this.staff.get(staffId);
+    if (msg.type === 'phone_code') {
+      for (const [c, v] of this.codes) if (v.staffId === staffId || v.until < Date.now()) this.codes.delete(c);
+      const code = String(crypto.randomInt(1_000_000)).padStart(6, '0');
+      this.codes.set(code, { staffId, until: Date.now() + 10 * 60_000 });
+      return send(ws, { type: 'phone_code', code });
+    }
+    const phone = ws.keyHash && this.desk.phone(ws.keyHash);
+    if (!phone) return;
+    if (msg.type === 'phone_push') {
+      const sub = cleanSubscription(msg.subscription);
+      if (!sub) return send(ws, { type: 'toast', text: 'This phone could not turn on alerts.' });
+      this.desk.setPush(phone.key_hash, sub);
+    } else if (msg.type === 'phone_remove') this.desk.removePhone(phone.key_hash);
+    else if (msg.type === 'phone_test' && phone.push && this.askLimit.allow(`test:${staffId}`)) {
+      setTimeout(() => this.sendTo(phone, { title: 'Alerts work', body: 'This is how a request will reach you.', tag: 'test' }), this.testMs).unref();
+    }
+  }
+  // A code works once and for ten minutes.
+  useCode(code) {
+    const found = this.codes.get(String(code));
+    this.codes.delete(String(code));
+    return found && found.until > Date.now() && this.desk.staff(found.staffId) ? this.desk.addPhone(found.staffId) : null;
+  }
+  async sendTo(phone, message, options) {
+    const push = phone.push;
+    const result = await this.pusher.send(JSON.parse(push), message, options);
+    if (result === 'gone' && this.wss && !this.closed && this.desk.phone(phone.key_hash)?.push === push) this.desk.setPush(phone.key_hash, null);
+  }
+  // Ring everyone who may answer, three times at most, until someone accepts.
+  // Only the topic is sent, because alerts show on a locked screen.
+  ring(now) {
+    const waiting = this.desk.openRequests().filter((r) => r.state === 'routing');
+    const still = new Set();
+    for (const r of waiting) {
+      for (const s of this.desk.eligible(r)) {
+        const key = `${r.id}:${s.id}`;
+        still.add(key);
+        const last = this.rung.get(key) || { times: 0, at: 0 };
+        if (last.times >= 3 || now - last.at < this.ringMs) continue;
+        this.rung.set(key, { times: last.times + 1, at: now });
+        for (const phone of this.desk.ringable(s.id)) this.sendTo(phone, { title: 'Someone needs help', body: `${this.desk.org.categories[r.category] || r.category}. Tap to answer.`, tag: r.id }, { topic: r.id.replace(/-/g, '') });
+      }
+    }
+    for (const key of this.rung.keys()) if (!still.has(key)) this.rung.delete(key);
   }
 
   escalate(staffId, msg) {
@@ -201,6 +259,8 @@ export class Hub {
         me: {
           name: me.name, status: me.status, optedIn: !!me.opted_in,
           byLink: me.step === BY_LINK,
+          canRing: this.desk.ringable(id).length > 0,
+          thisPhone: ws.keyHash && this.desk.phone(ws.keyHash) ? (this.desk.phone(ws.keyHash).push ? 'alerts' : 'quiet') : null,
           step: this.desk.org.steps[me.step]?.name || '',
           mustAgree: !!this.desk.org.steps[me.step]?.mustAgree,
           isLast: me.step === this.desk.last && this.desk.last > 0,
@@ -277,6 +337,7 @@ export class Hub {
     }
     for (const id of this.history.keys()) if (!open.some((r) => r.id === id)) this.history.delete(id);
     if (waiting) this.desk.route(now);
+    if (waiting || this.rung.size) this.ring(now);
   }
 
   // A phone that loses signal does not say goodbye. If it misses a ping we
@@ -290,6 +351,7 @@ export class Hub {
   }
 
   close() {
+    this.closed = true;
     clearInterval(this.ticker);
     clearInterval(this.pinger);
     this.customers.clear();

@@ -1,5 +1,5 @@
 // index.js
-// Starts liveConnect:  npm start -- [--port 8080] [--online] [--new-keys] [--config config/demo.json]
+// Starts liveConnect:  npm start -- [--port 8080] [--online] [--url https://...] [--new-keys] [--config config/demo.json]
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -19,6 +19,7 @@ const { values: args } = parseArgs({
     port: { type: 'string', default: '8080' },
     'https-port': { type: 'string', default: '8443' },
     config: { type: 'string', default: path.join(ROOT, 'config', 'demo.json') },
+    url: { type: 'string' },
     online: { type: 'boolean', default: false },
     'new-keys': { type: 'boolean', default: false },
   },
@@ -33,6 +34,12 @@ if (process.env.TURN_URL) {
 
 const org = JSON.parse(fs.readFileSync(args.config, 'utf8'));
 const notify = createNotifier();
+// --url: an address of your own that already leads to this port and never changes.
+const fixed = args.url && URL.canParse(args.url) ? new URL(args.url).origin : null;
+if (args.url && !fixed?.startsWith('https://')) {
+  console.error('\n  --url needs a full address, like https://my-laptop.my-name.ts.net\n');
+  process.exit(1);
+}
 let app;
 try {
   app = createApp({ org, dbFile: path.join(ROOT, 'data', 'liveconnect.db'), newKeys: args['new-keys'], tls: getCertificate(), iceServers, notify });
@@ -53,12 +60,13 @@ const port = Number(args.port);
 const securePort = Number(args['https-port']);
 
 // Prints the two links that matter, and a QR code for the customer one.
-async function showLinks(customerUrl, note) {
-  app.setCustomerUrl(customerUrl);
+async function showLinks(customerUrl, note, online = false) {
+  app.setCustomerUrl(customerUrl, { online });
   console.log(`\n  CUSTOMER : ${customerUrl}`);
   console.log(`             ${note}`);
   console.log(`  ADMIN    : http://localhost:${port}/admin`);
   console.log(`             PIN ${ADMIN_PIN}. Opens on this laptop.\n`);
+  if (online) console.log(`  STAFF APP: ${new URL(customerUrl).origin}/app\n             For staff phones. Get the code from the admin page.\n`);
   if (org.escalation) console.log(`  Escalation : email ${notify.hasEmail ? 'on' : 'off'}, Slack ${notify.hasSlack ? 'on' : 'off'}. Set them up in .env, see README.\n`);
   console.log(await QRCode.toString(customerUrl, { type: 'terminal', small: true }));
 }
@@ -70,16 +78,17 @@ app.server.listen(port, () => {
     for (const k of app.issuedKeys) console.log(`    ${k.name.padEnd(16)} /staff#key=${k.key}`);
   }
   const [wifi] = listInterfaces();
-  if (args.online) console.log('\n  Getting your public link. This takes a few seconds.');
+  if (args.url) showLinks(`${fixed}/help`, 'Your permanent address. Keep the program that provides it running.', true);
+  else if (args.online) console.log('\n  Getting your public link. This takes a few seconds.');
   else if (wifi) showLinks(`https://${wifi.ip}:${securePort}/help`, 'Same Wi-Fi only. Accept the one-time warning.');
   else showLinks(`http://localhost:${port}/help`, 'No Wi-Fi found, so this only works on this laptop.');
 });
 app.secureServer.listen(securePort);
 
 let tunnel = null;
-if (args.online) {
+if (args.online && !fixed) {
   tunnel = startTunnel(port, {
-    onUrl: (url) => showLinks(`${url}/help`, 'Works from anywhere.'),
+    onUrl: (url) => showLinks(`${url}/help`, 'Works from anywhere.', true),
     onExit: (err) => { if (err) console.log(err.code === 'ENOENT' ? INSTALL_HELP : `  Public link stopped: ${err.message}`); },
   });
 }

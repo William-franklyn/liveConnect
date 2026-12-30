@@ -7,6 +7,7 @@
   const LABEL = {
     now: ['#fff', 'A person is available now'],
     backup: ['#fff', 'On-call staff are available'],
+    phone: ['#fff', 'We can alert someone for you'],
     busy: ['#9a9a9a', 'Our team is helping others'],
     none: ['#666', 'Nobody is available right now'],
   };

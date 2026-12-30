@@ -44,8 +44,33 @@ export class Desk {
     return this.db.prepare('SELECT * FROM staff WHERE org_id = ? AND id = ? AND active = 1').get(this.org.id, id);
   }
   staffByKey(key) {
+    const phone = this.db.prepare('SELECT staff_id FROM phones WHERE org_id = ? AND key_hash = ?').get(this.org.id, hash(key));
+    if (phone) return this.staff(phone.staff_id);
     return this.db.prepare('SELECT * FROM staff WHERE org_id = ? AND key_hash = ? AND active = 1').get(this.org.id, hash(key));
   }
+  // ---------------- phones ----------------
+  // Connecting a phone gives it its own key, so it can be removed on its own.
+  addPhone(staffId, now = Date.now()) {
+    const key = newSecret();
+    this.db.prepare('INSERT INTO phones (key_hash, org_id, staff_id, created_at) VALUES (?, ?, ?, ?)').run(hash(key), this.org.id, staffId, now);
+    return key;
+  }
+  setPush(keyHash, subscription) {
+    this.db.prepare('UPDATE phones SET push = ? WHERE org_id = ? AND key_hash = ?').run(subscription && JSON.stringify(subscription), this.org.id, keyHash);
+    this.route();
+  }
+  removePhone(keyHash) {
+    this.db.prepare('DELETE FROM phones WHERE org_id = ? AND key_hash = ?').run(this.org.id, keyHash);
+    this.route();
+  }
+  phone(keyHash) {
+    return this.db.prepare('SELECT * FROM phones WHERE org_id = ? AND key_hash = ?').get(this.org.id, keyHash);
+  }
+  // Phones that can ring for this person.
+  ringable(staffId) {
+    return this.db.prepare('SELECT * FROM phones WHERE org_id = ? AND staff_id = ? AND push IS NOT NULL').all(this.org.id, staffId);
+  }
+
   openRequests() {
     return this.db.prepare("SELECT * FROM requests WHERE org_id = ? AND state IN ('routing','accepted','active') ORDER BY created_at").all(this.org.id);
   }
@@ -55,7 +80,7 @@ export class Desk {
   }
 
   // Everyone allowed to take this request at its current step, busy or not.
-  // "Online" is not enough: they must also be set to available, cover the
+  // Being online, or having a phone we can ring, is not enough: they must also be set to available, cover the
   // category, not have declined, and have agreed if their step asks for that.
   reachable(req) {
     const declined = this.declinedBy(req.id);
@@ -63,7 +88,7 @@ export class Desk {
       if (this.org.steps[s.step]?.mustAgree && !s.opted_in) return false;
       const cats = JSON.parse(s.categories);
       if (req.category && cats.length && !cats.includes(req.category)) return false;
-      return !declined.has(s.id) && this.isOnline(s.id);
+      return !declined.has(s.id) && (this.isOnline(s.id) || this.ringable(s.id).length > 0);
     });
   }
   declinedBy(id) {
@@ -77,8 +102,11 @@ export class Desk {
   availability() {
     const anyone = this.reachable({ id: '', step: this.last, category: null });
     const free = anyone.filter((s) => !this.assignment(s.id));
-    if (free.some((s) => s.step === 0)) return 'now';
-    if (free.length) return 'backup';
+    // A phone that can ring is not the same as a person who is here, so say so.
+    const here = free.filter((s) => this.isOnline(s.id));
+    if (here.some((s) => s.step === 0)) return 'now';
+    if (here.length) return 'backup';
+    if (free.length) return 'phone';
     return anyone.length ? 'busy' : 'none';
   }
   // What happened at each step so far. "missed" says why the request moved on,

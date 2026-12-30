@@ -511,6 +511,14 @@ export function connect(hello, { onMessage, onLink, onRelink, onDenied }) {
   };
   open();
   return {
+    // After a phone wakes up, its old connection may be dead without knowing it.
+    refresh: () => {
+      if (stopped) return;
+      ws.onclose = ws.onmessage = null;
+      ws.close();
+      dropped = true;
+      open();
+    },
     send: (msg) => { if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(msg)); },
     close: () => { stopped = true; ws.close(); },
   };

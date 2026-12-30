@@ -55,6 +55,15 @@ CREATE TABLE IF NOT EXISTS offers (
   PRIMARY KEY (request_id, staff_id)
 );
 
+-- Phones that staff connected. "push" is where that phone receives alerts.
+CREATE TABLE IF NOT EXISTS phones (
+  key_hash   TEXT PRIMARY KEY,
+  org_id     TEXT NOT NULL,
+  staff_id   TEXT NOT NULL,
+  push       TEXT,
+  created_at INTEGER NOT NULL
+);
+
 -- A staff member quietly asking other people in the company for help.
 CREATE TABLE IF NOT EXISTS escalations (
   id           TEXT PRIMARY KEY,
@@ -162,6 +171,7 @@ export const everyone = (org) => org.steps.flatMap((s, step) => s.people.map((p)
 // key is only known at this moment; afterwards only its hash exists.
 export function syncStaff(db, org, { newKeys = false } = {}) {
   const issued = [];
+  if (newKeys) db.prepare('DELETE FROM phones WHERE org_id = ?').run(org.id);
   db.prepare('UPDATE staff SET active = 0 WHERE org_id = ? AND step < ?').run(org.id, BY_LINK);
   for (const s of everyone(org)) {
     const exists = db.prepare('SELECT 1 FROM staff WHERE org_id = ? AND id = ?').get(org.id, s.id);

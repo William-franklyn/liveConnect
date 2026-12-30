@@ -8,6 +8,8 @@ let sessionId = null;
 let known = new Set(); // offers we already alerted about
 let receivedAt = 0;
 let customerUrl = '';
+let appUrl = ''; // only known when liveConnect has a public address
+let pushKey = '';
 let brand = '';
 const call = new Call({ isStaff: true, send: (m) => link?.send(m) });
 $('panel-extra').append($('request')); // the request sits above the chat during a call
@@ -46,13 +48,19 @@ $('signin-form').onsubmit = async (e) => {
   }
 };
 $('pin').oninput = () => { if ($('pin').value.length === 4) $('signin-form').requestSubmit(); };
-$('switch').onclick = () => { sessionStorage.removeItem('login'); location.reload(); };
+$('switch').onclick = () => {
+  if (isApp && !confirm('Disconnect this phone? It will stop receiving alerts.')) return;
+  if (isApp) { link.send({ type: 'phone_remove' }); localStorage.removeItem('phone'); }
+  sessionStorage.removeItem('login');
+  setTimeout(() => location.reload(), 150); // let the message above leave first
+};
 
+const isApp = location.pathname === '/app'; // the staff app on a phone
 let invited = false; // this page was opened from an escalation link
 
 function signIn(login) {
   invited = !!login.invite;
-  sessionStorage.setItem('login', JSON.stringify(login));
+  if (!isApp) sessionStorage.setItem('login', JSON.stringify(login));
   $('signin').hidden = true;
   link = connect(login, {
     onRelink: () => call.relinked(),
@@ -61,10 +69,11 @@ function signIn(login) {
       if (invited) return showJoin({ state: code === 4001 ? 'elsewhere' : 'over' });
       call.stop();
       $('call').hidden = true;
+      if (isApp) return appDenied(code);
       $('page').hidden = false;
       $('board').hidden = true;
       $('signin').hidden = false;
-      $('signin-text').textContent = code === 4001 ? 'Your dashboard was opened in another tab.' : 'That sign-in was not accepted.';
+      $('signin-text').textContent = code === 4001 ? 'Your dashboard was opened on another screen.' : 'That sign-in was not accepted.';
       $('signin-title').textContent = 'Staff sign in';
       $('signin-form').hidden = false;
       $('who').hidden = true;
@@ -73,6 +82,7 @@ function signIn(login) {
     onMessage: (m) => {
       if (m.type === 'state') return update(m);
       if (m.type === 'invite') return showJoin(m, login);
+      if (m.type === 'phone_code') return showCode(m.code);
       if (m.type === 'toast') return toast(m.text);
       if (m.type === 'notice' && !sessionId) $('my-state').textContent = m.text;
       else call.handle(m);
@@ -84,14 +94,16 @@ function signIn(login) {
 // changes on every restart, so keep checking and redraw the QR when it does.
 async function loadInvite() {
   try {
-    const { customerUrl: url, name } = await (await fetch('/api/config')).json();
+    const { customerUrl: url, name, appUrl: app, pushKey: key } = await (await fetch('/api/config')).json();
     $('org').textContent = brand = name;
     if ($('brand')) $('brand').textContent = name; // in case a call opened before this arrived
+    pushKey = key;
+    if (app !== appUrl) { appUrl = app; $('phone-qr').src = `/qr-app.svg?${Date.now()}`; if (state) drawPhone(); }
     if (url === customerUrl) return;
     customerUrl = url;
     $('qr').src = `/qr.svg?${Date.now()}`;
     $('invite-link').href = url;
-    $('invite').hidden = !url;
+    $('invite').hidden = !url || isApp;
   } catch {}
 }
 loadInvite();
@@ -102,7 +114,8 @@ function update(s) {
   receivedAt = Date.now();
   const { me, session } = s;
   if (me.byLink && !session) return showJoin({ state: 'finished' });
-  $('join').hidden = true;
+  $('join').hidden = $('signin').hidden = true;
+  drawPhone();
   $('board').hidden = !!me.byLink;
   $('me').textContent = me.name;
   const on = me.status === 'available';
@@ -111,7 +124,7 @@ function update(s) {
   $('me-role').textContent = me.step;
   $('presence').dataset.ready = ready;
   $('my-title').textContent = ready ? 'You are available' : on ? 'One more step' : 'You are away';
-  $('my-state').textContent = ready ? (me.isLast ? 'You are the last step. A request only reaches you when nobody before you took it.' : 'New requests ring here.') : on ? 'Agree to be on call to receive requests.' : 'Switch on to receive requests.';
+  $('my-state').textContent = ready ? (me.isLast ? 'You are the last step. A request only reaches you when nobody before you took it.' : me.canRing ? 'New requests ring here and on your phone, even when the app is closed.' : 'New requests ring here.') : on ? 'Agree to be on call to receive requests.' : 'Switch on to receive requests.';
   $('toggle-status').setAttribute('aria-checked', on);
   $('opt-in').hidden = !me.mustAgree;
   $('toggle-opt-in').textContent = me.optedIn ? 'Stop being on call' : 'I agree, add me';
@@ -152,7 +165,7 @@ const trailText = (trail) => trail.map((t) => `${t.name}: ${WHY[t.missed]}.`).jo
 function drawOffers() {
   if (!state) return;
   const box = $('offers');
-  if (!state.offers.length) return box.replaceChildren(el('p', state.me.status === 'available' ? 'No one is waiting. Keep this page open and you will hear a sound when someone needs help.' : 'Requests will not reach you while you are away.', 'empty'));
+  if (!state.offers.length) return box.replaceChildren(el('p', state.me.status === 'available' ? state.me.canRing ? 'No one is waiting. You can close the app. Your phone will alert you.' : 'No one is waiting. Keep this page open and you will hear a sound when someone needs help.' : 'Requests will not reach you while you are away.', 'empty'));
   // Keep existing cards so a button never disappears under someone's finger.
   const cards = new Map([...box.querySelectorAll('.offer')].map((c) => [c.dataset.id, c]));
   box.replaceChildren(...state.offers.map((o) => {
@@ -203,7 +216,7 @@ function alertStaff(category) {
 
 $('toggle-status').onclick = () => {
   audio ??= new AudioContext(); // browsers only allow sound after a click
-  if (window.Notification?.permission === 'default') Notification.requestPermission();
+  if (!isApp && window.Notification?.permission === 'default') Notification.requestPermission();
   link.send({ type: 'status', status: state.me.status === 'available' ? 'away' : 'available' });
 };
 $('toggle-opt-in').onclick = () => link.send({ type: 'opt_in', yes: !state.me.optedIn });
@@ -351,7 +364,94 @@ function showJoin(m, login) {
 $('join-form').onsubmit = (e) => { e.preventDefault(); audio ??= new AudioContext(); link.send({ type: 'join', name: $('join-name').value }); };
 $('join-leave').onclick = () => link.send({ type: 'leave' });
 
-const saved = JSON.parse(sessionStorage.getItem('login') || 'null');
+// ---------------- the staff app on a phone ----------------
+// On the dashboard: a QR code to open the app, and a short code to sign it in.
+// A link could not do this: an iPhone home screen app starts empty and does not
+// know what you had open in Safari, so typing a code there is the reliable way.
+function drawPhone() {
+  const { me } = state;
+  $('phone').hidden = isApp || !!me.byLink;
+  $('phone-text').textContent = !appUrl ? 'This needs a public address. Stop liveConnect and start it with: npm start -- --online' : me.canRing ? 'Your phone is connected and will ring when someone needs help.' : 'Your phone can ring when someone needs help, even with the app closed.';
+  $('phone-connect').hidden = !appUrl;
+  $('phone-connect').textContent = me.canRing ? 'Connect another phone' : 'Connect my phone';
+  if (!appUrl) $('phone-steps').hidden = true;
+  $('alerts').hidden = !isApp;
+  const on = me.thisPhone === 'alerts';
+  $('alerts-on').hidden = on;
+  $('alerts-test').hidden = !on;
+  if (!asking) $('alerts-text').textContent = on ? 'On. When you are available, requests ring here even with the app closed.' : 'Off. Turn them on so requests reach you when the app is closed.';
+}
+$('phone-connect').onclick = () => link.send({ type: 'phone_code' });
+function showCode(code) {
+  $('phone-code').textContent = `${code.slice(0, 3)} ${code.slice(3)}`;
+  $('phone-steps').hidden = false;
+}
+
+let asking = false;
+$('alerts-on').onclick = async () => {
+  asking = true;
+  const say = (text) => ($('alerts-text').textContent = text);
+  try {
+    if (!('serviceWorker' in navigator) || !window.PushManager) return say('This browser cannot receive alerts. On an iPhone, open liveConnect from the home screen icon.');
+    if ((await Notification.requestPermission()) !== 'granted') return say('Alerts are blocked. Allow notifications for liveConnect in your phone settings, then try again.');
+    say('Turning on.');
+    await navigator.serviceWorker.register('/sw.js');
+    const worker = await navigator.serviceWorker.ready;
+    const old = await worker.pushManager.getSubscription();
+    if (old) await old.unsubscribe(); // it may belong to an earlier key
+    const sub = await worker.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: pushKey });
+    asking = false;
+    link.send({ type: 'phone_push', subscription: sub.toJSON() });
+  } catch (err) {
+    say(`Alerts could not be turned on: ${err.message}`);
+  } finally {
+    setTimeout(() => (asking = false), 8000);
+  }
+};
+$('alerts-test').onclick = () => {
+  link.send({ type: 'phone_test' });
+  toast('Close the app or lock your phone now. The test arrives in 5 seconds.');
+};
+
+function appSignIn(title, text) {
+  $('page').hidden = $('signin').hidden = false;
+  $('board').hidden = $('signin-form').hidden = $('who').hidden = true;
+  $('signin-title').textContent = title;
+  $('signin-text').textContent = text;
+  // "standalone" exists only on iPhone and iPad. false = still inside Safari.
+  const inSafari = navigator.standalone === false;
+  $('install').hidden = !inSafari;
+  $('code-form').hidden = inSafari;
+}
+const startApp = () => appSignIn(navigator.standalone === false ? 'Put liveConnect on your phone' : 'Connect this phone',
+  navigator.standalone === false ? 'It takes three steps.' : 'On your laptop, open the admin page and press Connect my phone. Type the code here.');
+function appDenied(code) {
+  if (code === 4003) { localStorage.removeItem('phone'); return startApp(); }
+  appSignIn('Open somewhere else', 'Your dashboard is open on another screen. Alerts still reach this phone.');
+  $('install').hidden = true;
+  $('code-form').hidden = true;
+}
+$('code-form').onsubmit = async (e) => {
+  e.preventDefault();
+  try {
+    const res = await fetch('/api/phone', { method: 'POST', body: JSON.stringify({ code: $('code').value.replace(/\D/g, '') }) });
+    const body = await res.json();
+    if (!res.ok) throw new Error(body.error);
+    localStorage.setItem('phone', body.key);
+    signIn({ staffKey: body.key });
+  } catch (err) {
+    $('signin-text').textContent = err instanceof TypeError ? 'Could not reach the server.' : err.message;
+  }
+};
+// Coming back to the app, for example by tapping an alert: connect again at once.
+let hiddenAt = 0;
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) hiddenAt = Date.now();
+  else if (isApp && link && Date.now() - hiddenAt > 3000) link.refresh();
+});
+
+const saved = isApp ? (localStorage.getItem('phone') ? { staffKey: localStorage.getItem('phone') } : null) : JSON.parse(sessionStorage.getItem('login') || 'null');
 if (saved) signIn(saved);
+else if (isApp) startApp();
 else if (location.pathname === '/join') showJoin({ state: 'over' });
 else $('signin').hidden = false;

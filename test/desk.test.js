@@ -8,7 +8,8 @@ import WebSocket from 'ws';
 import { createApp } from '../server/app.js';
 import { openDb, syncStaff, checkOrg, everyone, hash } from '../server/db.js';
 import { Desk } from '../server/desk.js';
-import { maskCards, clientIp } from '../server/safety.js';
+import { maskCards, clientIp, pinOk } from '../server/safety.js';
+import { cleanSubscription } from '../server/push.js';
 import { summarize } from '../server/report.js';
 import { createNotifier, emailText, slackMessage } from '../server/notify.js';
 
@@ -220,7 +221,7 @@ test('a fake Cloudflare header is ignored unless it came through the tunnel', ()
 
 // ---------------- the running server, over real sockets ----------------
 async function start(t, opts = {}) {
-  const app = createApp({ notify: opts.notify, org: { ...org, ...opts.org }, dbFile: ':memory:', timing: { tickMs: 20, customerGraceMs: 150, staffGraceMs: 150, returnMs: 0, ...opts.timing } });
+  const app = createApp({ pusher: opts.pusher, notify: opts.notify, org: { ...org, ...opts.org }, dbFile: ':memory:', timing: { tickMs: 20, customerGraceMs: 150, staffGraceMs: 150, returnMs: 0, ...opts.timing } });
   await once(app.server.listen(0), 'listening');
   t.after(() => app.close());
   const base = `localhost:${app.server.address().port}`;
@@ -515,4 +516,77 @@ test('messages: Slack text cannot create mentions, and nothing personal is inclu
   assert.equal(m.blocks[1].elements[0].url, 'https://l.test/join#invite=a');
   assert.match(emailText({ from: 'Amina', category: 'Login', note: 'n', link: 'https://l.test/x', minutes: 5 }), /https:\/\/l\.test\/x/);
   assert.deepEqual([createNotifier({}).hasEmail, createNotifier({ SLACK_WEBHOOK_URL: 'https://evil.test' }).hasSlack], [false, false]);
+});
+
+// ---------------- alerts on phones ----------------
+const SUB = { endpoint: 'https://web.push.apple.com/abc', keys: { p256dh: 'B'.repeat(87), auth: 'a'.repeat(22) } };
+
+async function withPhone(t, { result = async () => 'sent' } = {}) {
+  const alerts = [];
+  const pusher = { publicKey: 'test', send: async (sub, message) => { alerts.push(message); return result(); } };
+  const s = await start(t, { pusher, timing: { ringMs: 60, testMs: 5 } });
+  const laptop = await s.staff('desk1');
+  laptop.tell({ type: 'phone_code' });
+  const { code } = await laptop.until((m) => m.type === 'phone_code');
+  const connect = (c) => fetch(`http://${s.base}/api/phone`, { method: 'POST', body: JSON.stringify({ code: c }) });
+  const { key } = await (await connect(code)).json();
+  const phone = await s.socket({ staffKey: key });
+  await phone.until((m) => m.me?.thisPhone === 'quiet');
+  phone.tell({ type: 'phone_push', subscription: SUB });
+  await phone.until((m) => m.me?.thisPhone === 'alerts');
+  return { ...s, alerts, laptop, phone, key, code, connect };
+}
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+test('phone: a closed app still rings, at most three times, and opening it lets them accept', async (t) => {
+  const { app, base, socket, phone, alerts, key, customer } = await withPhone(t);
+  phone.terminate();
+  await wait(50);
+  assert.equal(app.desk.availability(), 'phone', 'we never claim a person is here when only a phone is');
+  const c = await customer();
+  await wait(400);
+  assert.equal(alerts.length, 3);
+  assert.equal(alerts[0].body, 'A problem with my room. Tap to answer.');
+  assert.ok(!JSON.stringify(alerts).includes('Asha') && !JSON.stringify(alerts).includes('hot water'), 'locked screens show only the topic');
+  const back = await socket({ staffKey: key });
+  await back.until((m) => m.offers?.length);
+  back.tell({ type: 'accept', id: c.id });
+  await c.until((m) => m.helper === 'Front Desk 1');
+  assert.ok(base);
+});
+
+test('phone: switching off stops alerts, and a removed app is forgotten', async (t) => {
+  const { app, phone, alerts, customer } = await withPhone(t, { result: async () => 'gone' });
+  phone.tell({ type: 'status', status: 'away' });
+  await phone.until((m) => m.me?.status === 'away');
+  await customer();
+  await wait(80);
+  assert.equal(alerts.length, 0);
+  phone.tell({ type: 'phone_test' });
+  await wait(80);
+  assert.equal(phone.got.at(-1).me.thisPhone, 'quiet');
+  assert.equal(app.desk.ringable('desk1').length, 0);
+});
+
+test('phone: a code works once, guesses are limited, and a disconnected phone is locked out', async (t) => {
+  const { socket, phone, key, code, connect } = await withPhone(t);
+  assert.equal((await connect(code)).status, 403, 'used already');
+  phone.tell({ type: 'phone_remove' });
+  await wait(30);
+  assert.equal((await once(await socket({ staffKey: key }), 'close'))[0], 4003);
+  const answers = [];
+  for (let i = 0; i < 6; i++) answers.push((await connect('000001')).status);
+  assert.equal(answers.at(-1), 429);
+});
+
+test('phone: alerts are only ever sent to real delivery services', () => {
+  assert.ok(cleanSubscription(SUB));
+  for (const endpoint of ['http://web.push.apple.com/a', 'https://localhost/a', 'https://evil.test/push.apple.com', 'https://push.apple.com.evil.test/', 'https://notpush.apple.com/', 'https://web.push.apple.com:8080/', 'nonsense']) assert.equal(cleanSubscription({ ...SUB, endpoint }), null, endpoint);
+  assert.equal(cleanSubscription({ endpoint: SUB.endpoint }), null);
+});
+
+test('the admin PIN never works through a public address, whichever program provides it', () => {
+  const req = (host, headers = {}) => ({ headers: { host, ...headers } });
+  for (const host of ['localhost:8080', '192.168.1.5:8443', '[::1]:8080']) assert.equal(pinOk(req(host), '0000'), true, host);
+  for (const r of [req('my-laptop.name.ts.net'), req('a.trycloudflare.com'), req('localhost:8080', { 'x-forwarded-for': '1.2.3.4' }), req('localhost:8080', { 'tailscale-funnel-request': '?1' }), req(undefined)]) assert.equal(pinOk(r, '0000'), false);
 });

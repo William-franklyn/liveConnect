@@ -10,6 +10,7 @@ const show = (id) => {
 const STATUS = {
   now: 'A person is available now.',
   backup: 'The main team is away, but on-call staff are available.',
+  phone: 'Nobody is at the desk, but we can alert someone on their phone.',
   busy: 'Our team is helping others right now. You can still ask and wait.',
   none: 'Nobody is available right now. You can still try.',
 };
