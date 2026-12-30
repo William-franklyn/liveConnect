@@ -7,36 +7,56 @@ let state = null;
 let sessionId = null;
 let known = new Set(); // offers we already alerted about
 let receivedAt = 0;
+let customerUrl = '';
 const call = new Call({ isStaff: true, send: (m) => link?.send(m) });
 
-// The key arrives after the # in the link. Browsers never send that part to a
-// server. We move it into this tab's storage and wipe it from the address bar.
+// Two ways in. On the laptop: the admin PIN, then choose who you are. From
+// outside: a private link whose key comes after the #, a part browsers never
+// send to a server. We store it for this tab and wipe it from the address bar.
 const fromLink = new URLSearchParams(location.hash.slice(1)).get('key');
 if (fromLink) {
-  sessionStorage.setItem('staffKey', fromLink);
+  sessionStorage.setItem('login', JSON.stringify({ staffKey: fromLink }));
   history.replaceState(null, '', location.pathname);
 }
-const key = sessionStorage.getItem('staffKey');
-if (key) signIn(key);
+const saved = JSON.parse(sessionStorage.getItem('login') || 'null');
+if (saved) signIn(saved);
 else $('signin').hidden = false;
 
-$('signin-form').onsubmit = (e) => {
+$('signin-form').onsubmit = async (e) => {
   e.preventDefault();
-  sessionStorage.setItem('staffKey', $('key').value.trim());
-  signIn($('key').value.trim());
+  const pin = $('pin').value.trim();
+  try {
+    const res = await fetch('/api/admin', { method: 'POST', body: JSON.stringify({ pin }) });
+    const body = await res.json();
+    if (!res.ok) throw new Error(body.error);
+    $('signin-text').textContent = 'Who are you today?';
+    $('signin-form').hidden = true;
+    $('who').hidden = false;
+    $('who').replaceChildren(...body.staff.map((s) => {
+      const b = el('button', s.name);
+      b.onclick = () => signIn({ pin, staffId: s.id });
+      return b;
+    }));
+  } catch (err) {
+    $('signin-text').textContent = err instanceof TypeError ? 'Could not reach the server.' : err.message;
+  }
 };
+$('switch').onclick = () => { sessionStorage.removeItem('login'); location.reload(); };
 
-function signIn(staffKey) {
+function signIn(login) {
+  sessionStorage.setItem('login', JSON.stringify(login));
   $('signin').hidden = true;
-  link = connect({ staffKey }, {
+  link = connect(login, {
     onRelink: () => call.relinked(),
     onLink: (up) => ($('link-lost').hidden = up),
     onDenied: (code) => {
       call.stop();
       $('board').hidden = true;
       $('signin').hidden = false;
-      $('signin-text').textContent = code === 4001 ? 'Your dashboard was opened in another tab.' : 'That key was not recognised. Ask your manager for a new link.';
-      if (code === 4003) sessionStorage.removeItem('staffKey');
+      $('signin-text').textContent = code === 4001 ? 'Your dashboard was opened in another tab.' : 'That sign-in was not accepted.';
+      $('signin-form').hidden = false;
+      $('who').hidden = true;
+      sessionStorage.removeItem('login');
     },
     onMessage: (m) => {
       if (m.type === 'state') return update(m);
@@ -45,6 +65,21 @@ function signIn(staffKey) {
     },
   });
 }
+
+// With --online the public address arrives a few seconds after the start, and it
+// changes on every restart, so keep checking and redraw the QR when it does.
+async function loadInvite() {
+  try {
+    const { customerUrl: url } = await (await fetch('/api/config')).json();
+    if (url === customerUrl) return;
+    customerUrl = url;
+    $('qr').src = `/qr.svg?${Date.now()}`;
+    $('invite-link').href = $('invite-link').textContent = url;
+    $('invite').hidden = !url || !!sessionId;
+  } catch {}
+}
+loadInvite();
+setInterval(loadInvite, 5000);
 
 function update(s) {
   state = s;
@@ -59,10 +94,12 @@ function update(s) {
     : on ? 'Join the backup list below to receive requests.' : 'You are away. You will not receive requests.';
   $('toggle-status').textContent = on ? 'Set me as away' : "I'm available";
   $('toggle-status').className = on ? '' : 'primary';
+  $('switch').hidden = !!session;
   $('opt-in').hidden = me.role !== 'backup' || !!session;
   $('toggle-opt-in').textContent = me.optedIn ? 'Leave the backup list' : 'I agree, add me to the backup list';
 
   $('offers-box').hidden = !!session;
+  $('invite').hidden = !!session || !customerUrl;
   drawOffers();
   const fresh = s.offers.filter((o) => !known.has(o.id));
   known = new Set(s.offers.map((o) => o.id));

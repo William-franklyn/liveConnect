@@ -8,15 +8,16 @@
 <body>
 <main class="wide">
   <section id="signin" hidden>
-    <h1>Staff sign in</h1>
-    <p id="signin-text">Open your personal sign-in link, or paste your key here.</p>
-    <form id="signin-form"><input id="key" type="password" autocomplete="off" aria-label="Your key"><button class="primary">Sign in</button></form>
+    <h1>Admin</h1>
+    <p id="signin-text">Enter the admin PIN.</p>
+    <form id="signin-form"><input id="pin" type="password" inputmode="numeric" autocomplete="off" aria-label="Admin PIN"><button class="primary">Open</button></form>
+    <div id="who" class="controls" hidden></div>
   </section>
 
   <div id="board" hidden>
     <header>
       <div><h1 id="me"></h1><p id="my-state" class="soft"></p></div>
-      <button id="toggle-status"></button>
+      <div class="controls"><button id="switch">Switch person</button><button id="toggle-status"></button></div>
     </header>
     <p id="link-lost" class="warn" hidden>Connection lost. You will not receive requests until it is back.</p>
     <div id="opt-in" class="note" hidden>
@@ -24,6 +25,11 @@
       <button id="toggle-opt-in"></button>
     </div>
     <section id="offers-box"><h2>People waiting</h2><div id="offers"></div></section>
+    <section id="invite" hidden>
+      <h2>Let a customer scan this</h2>
+      <img id="qr" alt="QR code that opens the customer help page" width="220" height="220">
+      <p><a id="invite-link" target="_blank" rel="noopener"></a></p>
+    </section>
     <div id="request" class="note" hidden>
       <p id="request-what"></p><p id="request-text"></p><p id="request-ref" class="soft"></p>
     </div>

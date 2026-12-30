@@ -7,14 +7,15 @@ import http from 'node:http';
 import https from 'node:https';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import QRCode from 'qrcode';
 import { openDb, syncStaff } from './db.js';
 import { Desk } from './desk.js';
 import { Hub } from './hub.js';
-import { RateLimit, clientIp } from './safety.js';
+import { RateLimit, clientIp, pinOk } from './safety.js';
 
 const PUBLIC = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8' };
-const PAGES = { '/': 'index.html', '/help': 'help.html', '/staff': 'staff.html' };
+const PAGES = { '/': 'index.html', '/help': 'help.html', '/admin': 'staff.html', '/staff': 'staff.html' };
 const HEADERS = {
   'cache-control': 'no-cache',
   'x-content-type-options': 'nosniff',
@@ -35,12 +36,25 @@ export function createApp({ org, dbFile, newKeys = false, tls = null, iceServers
     res.end(JSON.stringify(body));
   };
 
+  // The address customers should open. index.js fills it in once it knows it.
+  let customerUrl = '';
+
   const handler = async (req, res) => {
     const { pathname } = new URL(req.url, 'http://x');
-    if (req.method === 'GET' && pathname === '/api/config') return json(res, 200, { name: org.name, referenceLabel: org.referenceLabel, demo: org.demo, categories: org.categories });
+    if (req.method === 'GET' && pathname === '/api/config') return json(res, 200, { name: org.name, referenceLabel: org.referenceLabel, demo: org.demo, categories: org.categories, customerUrl });
+    if (req.method === 'GET' && pathname === '/qr.svg' && customerUrl) {
+      res.writeHead(200, { ...HEADERS, 'content-type': 'image/svg+xml' });
+      return res.end(await QRCode.toString(customerUrl, { type: 'svg', margin: 2 }));
+    }
     if (req.method === 'GET' && pathname === '/api/availability') {
       res.setHeader('access-control-allow-origin', '*'); // the widget asks from the hotel's own website
       return json(res, 200, { status: desk.availability() });
+    }
+    // Admin page: check the PIN, then say who you can sign in as.
+    if (req.method === 'POST' && pathname === '/api/admin') {
+      const body = await readBody(req, 1024).then(JSON.parse).catch(() => null);
+      if (!pinOk(req, body?.pin)) return json(res, 403, { error: req.headers['cf-connecting-ip'] ? 'The admin page only works on the laptop or its Wi-Fi.' : 'Wrong PIN.' });
+      return json(res, 200, { staff: org.staff.map(({ id, name, role }) => ({ id, name, role })) });
     }
     if (req.method === 'POST' && pathname === '/api/requests') {
       let body;
@@ -77,6 +91,7 @@ export function createApp({ org, dbFile, newKeys = false, tls = null, iceServers
     db, desk, hub, issuedKeys,
     server: servers[0],
     secureServer: servers[1] || null,
+    setCustomerUrl(url) { customerUrl = url; },
     async close() {
       hub.close();
       await Promise.all(servers.map((s) => new Promise((done) => { s.close(done); s.closeAllConnections(); })));

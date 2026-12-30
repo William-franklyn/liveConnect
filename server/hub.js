@@ -4,7 +4,7 @@
 // messages between the two people in a session, and only those two.
 
 import { WebSocketServer, WebSocket } from 'ws';
-import { RateLimit, maskCards } from './safety.js';
+import { RateLimit, maskCards, pinOk } from './safety.js';
 
 const REPLACED = 4001; // opened somewhere else
 const DENIED = 4003; // bad key or token
@@ -32,13 +32,13 @@ export class Hub {
   attach(server) {
     server.on('upgrade', (req, socket, head) => {
       if (req.url !== '/ws') return socket.destroy();
-      this.wss.handleUpgrade(req, socket, head, (ws) => this.greet(ws));
+      this.wss.handleUpgrade(req, socket, head, (ws) => this.greet(ws, req));
     });
   }
 
   // The first message must say who you are. We don't put the key in the URL,
   // because URLs end up in logs and browser history.
-  greet(ws) {
+  greet(ws, http) {
     ws.alive = true;
     ws.on('pong', () => (ws.alive = true));
     ws.on('error', () => {});
@@ -47,7 +47,8 @@ export class Hub {
     ws.once('message', (raw) => {
       clearTimeout(timer);
       const msg = parse(raw);
-      const person = msg?.staffKey ? this.desk.staffByKey(msg.staffKey) : null;
+      const person = msg?.staffKey ? this.desk.staffByKey(msg.staffKey)
+        : msg?.staffId && pinOk(http, msg.pin) ? this.desk.staff(String(msg.staffId)) : null;
       const req = msg?.requestToken ? this.desk.requestByToken(msg.requestToken) : null;
       // Keys and tokens are 24 random bytes, so guessing one is not realistic.
       if (!person && !req) return ws.close(DENIED, 'Not recognised');

@@ -32,6 +32,20 @@ export class RateLimit {
   }
 }
 
+// DEMO ONLY. Everyone can read this number in the code, so it is not a secret.
+// Replace it with real accounts before a real business uses liveConnect.
+export const ADMIN_PIN = '0000';
+
+// Is this a correct admin PIN from someone allowed to use it?
+export function pinOk(req, pin) {
+  // Visitors from the public link carry this header. They can never use the PIN.
+  if (req.headers['cf-connecting-ip']) return false;
+  // Stops another website, open in the same browser, from using the PIN quietly.
+  const { origin, host } = req.headers;
+  if (origin && origin.replace(/^https?:\/\//, '') !== host) return false;
+  return pin === ADMIN_PIN;
+}
+
 // The visitor's address. Cloudflare's header is only trusted when the
 // connection comes from this machine, which is where the tunnel program runs.
 // Otherwise anyone could type a fake header and dodge the limits.

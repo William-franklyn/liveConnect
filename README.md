@@ -15,17 +15,24 @@ npm install
 npm start
 ```
 
-The terminal prints one private sign-in link per staff member, **only the first time**. To see the whole journey on one laptop:
+The terminal prints two links and a QR code:
 
-1. Open the links for **Front Desk 1** and **Backup 1** in two windows. Click **I'm available** in both. In Backup 1, also agree to join the backup list.
-2. Open `http://localhost:8080/`. The button shows that a person is available. Click it and ask for help.
-3. Do nothing as Front Desk 1. After 30 seconds the request moves to Backup 1.
-4. Accept as Backup 1. Chat, then turn on the mic, camera or screen.
+- **CUSTOMER:** what a guest opens or scans.
+- **ADMIN:** the staff dashboard on your laptop. The PIN is `0000`.
+
+To see the whole journey:
+
+1. Open the admin link, enter the PIN and choose **Front Desk 1**. Click **I'm available**.
+2. Open the admin link again in a second window as **Backup 1**. Click **I'm available** and agree to join the backup list.
+3. Scan the QR code with a phone and ask for help.
+4. Do nothing as Front Desk 1. After 30 seconds the request moves to Backup 1. Accept it there, chat, then turn on the mic or camera.
+
+`http://localhost:8080/` shows a pretend hotel website with the button on it.
 
 | Command | What it does |
 | :--- | :--- |
 | `npm start -- --online` | Also makes a free public link (needs `cloudflared`), so a guest in another country can join |
-| `npm start -- --new-keys` | Replaces every staff sign-in link |
+| `npm start -- --new-keys` | Prints private links for staff who join from outside your Wi-Fi, and cancels old ones |
 | `npm start -- --config config/software-support.json` | Runs the software company version |
 | `npm run report` | Shows how many people reached a human, and how many were rescued by backup staff |
 | `npm test` | Runs the automated tests |
@@ -85,7 +92,8 @@ stateDiagram-v2
 ## Limits
 
 - Customer identity is not verified yet.
-- Staff sign in with a private link, not an account. There is no manager screen.
+- **The admin PIN is `0000` and visible in the code, so it is for demos only.** It is refused through the public link, but anyone on your Wi-Fi can use it. Real accounts must replace it.
+- There is no manager screen.
 - Backup staff must keep the dashboard open. There are no phone or WhatsApp alerts yet.
 - One server runs one company at a time.
 - There is no deletion schedule for stored requests yet.

@@ -52,3 +52,5 @@ header { display: flex; justify-content: space-between; align-items: flex-start;
 #chat-log .mine { align-self: flex-end; background: var(--ink); border-color: var(--ink); color: #fff; }
 #chat-log .notice { align-self: center; background: none; border: 0; color: var(--soft); font-size: 15px; text-align: center; }
 #chat-form { margin-bottom: 20px; }
+#invite img { display: block; background: #fff; border: 1px solid var(--line); border-radius: 12px; }
+#invite a { color: var(--go); overflow-wrap: anywhere; }

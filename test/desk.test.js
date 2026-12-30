@@ -260,6 +260,29 @@ test('strangers are refused and repeat requests are limited', async (t) => {
   }
 });
 
+test('admin PIN opens the dashboard locally, never through the public link', async (t) => {
+  const { base, socket } = await start(t);
+  const login = (pin, headers = {}) => fetch(`http://${base}/api/admin`, { method: 'POST', headers, body: JSON.stringify({ pin }) });
+  assert.equal((await (await login('0000')).json()).staff.length, 3);
+  assert.equal((await login('1234')).status, 403);
+  assert.equal((await login('0000', { 'cf-connecting-ip': '9.9.9.9' })).status, 403);
+  assert.equal((await login('0000', { origin: 'https://evil.test' })).status, 403);
+  const me = await socket({ pin: '0000', staffId: 'desk1' });
+  assert.equal((await me.until((m) => m.me)).me.name, 'Front Desk 1');
+  assert.equal((await once(await socket({ pin: '1234', staffId: 'desk1' }), 'close'))[0], 4003);
+  const remote = new WebSocket(`ws://${base}/ws`, { headers: { 'cf-connecting-ip': '9.9.9.9' } });
+  await once(remote, 'open');
+  remote.send(JSON.stringify({ pin: '0000', staffId: 'desk1' }));
+  assert.equal((await once(remote, 'close'))[0], 4003);
+});
+
+test('the QR code appears once the customer address is known', async (t) => {
+  const { app, base } = await start(t);
+  assert.equal((await fetch(`http://${base}/qr.svg`)).status, 404);
+  app.setCustomerUrl('https://example.test/help');
+  assert.match(await (await fetch(`http://${base}/qr.svg`)).text(), /<svg/);
+});
+
 test('bad input is refused cleanly', async (t) => {
   const { base, post } = await start(t);
   assert.equal((await post({ category: 'constructor' })).status, 400);

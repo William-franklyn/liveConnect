@@ -7,6 +7,7 @@ import { parseArgs } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import QRCode from 'qrcode';
 import { createApp } from './app.js';
+import { ADMIN_PIN } from './safety.js';
 import { getCertificate } from './tls.js';
 import { listInterfaces } from './net-utils.js';
 import { startTunnel, INSTALL_HELP } from './tunnel.js';
@@ -41,27 +42,34 @@ for (const s of [app.server, app.secureServer]) {
 
 const port = Number(args.port);
 const securePort = Number(args['https-port']);
+
+// Prints the two links that matter, and a QR code for the customer one.
+async function showLinks(customerUrl, note) {
+  app.setCustomerUrl(customerUrl);
+  console.log(`\n  CUSTOMER : ${customerUrl}`);
+  console.log(`             ${note}`);
+  console.log(`  ADMIN    : http://localhost:${port}/admin`);
+  console.log(`             PIN ${ADMIN_PIN}. Opens on this laptop.\n`);
+  console.log(await QRCode.toString(customerUrl, { type: 'terminal', small: true }));
+}
+
 app.server.listen(port, () => {
-  const base = `http://localhost:${port}`;
-  console.log(`\n  liveConnect for ${org.name}\n`);
-  console.log(`  Customer page : ${base}/`);
-  for (const i of listInterfaces()) console.log(`  Same Wi-Fi    : https://${i.ip}:${securePort}/   (accept the one-time warning)`);
-  if (app.issuedKeys.length) {
-    console.log('\n  Staff sign-in links. Private, one per person, shown only now:');
-    for (const k of app.issuedKeys) console.log(`    ${k.name.padEnd(16)} ${k.role.padEnd(8)} ${base}/staff#key=${k.key}`);
-  } else console.log('\n  Staff keys were issued earlier. Run with --new-keys to replace them.');
-  console.log('');
+  console.log(`\n  liveConnect for ${org.name}`);
+  if (args['new-keys']) {
+    console.log('\n  Private staff links, for staff who join from outside. Shown only now:');
+    for (const k of app.issuedKeys) console.log(`    ${k.name.padEnd(16)} /staff#key=${k.key}`);
+  }
+  const [wifi] = listInterfaces();
+  if (args.online) console.log('\n  Getting your public link. This takes a few seconds.');
+  else if (wifi) showLinks(`https://${wifi.ip}:${securePort}/help`, 'Same Wi-Fi only. Accept the one-time warning.');
+  else showLinks(`http://localhost:${port}/help`, 'No Wi-Fi found, so this only works on this laptop.');
 });
 app.secureServer.listen(securePort);
 
 let tunnel = null;
 if (args.online) {
   tunnel = startTunnel(port, {
-    onUrl: async (url) => {
-      console.log(`  Public link   : ${url}/`);
-      console.log('  Staff can sign in there too: replace http://localhost in their link with this address.\n');
-      console.log(await QRCode.toString(`${url}/`, { type: 'terminal', small: true }));
-    },
+    onUrl: (url) => showLinks(`${url}/help`, 'Works from anywhere.'),
     onExit: (err) => { if (err) console.log(err.code === 'ENOENT' ? INSTALL_HELP : `  Public link stopped: ${err.message}`); },
   });
 }
