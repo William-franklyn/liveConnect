@@ -102,4 +102,4 @@ stateDiagram-v2
 
 ## Credits
 
-Built by William Mahunda. Started from [Hotspot Hangout](https://github.com/William-franklyn/hotspot-hangout) by William Mahunda and Mike Maeda. The secure link, public tunnel and network helpers come from there. MIT License.
+Built by William Mahunda. The Onest typeface is included under the SIL Open Font License. Started from [Hotspot Hangout](https://github.com/William-franklyn/hotspot-hangout) by William Mahunda and Mike Maeda. The secure link, public tunnel and network helpers come from there. MIT License.

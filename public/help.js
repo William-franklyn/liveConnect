@@ -2,7 +2,10 @@
 import { Call, connect } from '/call.js';
 
 const $ = (id) => document.getElementById(id);
-const show = (id) => { for (const s of ['ask', 'wait', 'call', 'done']) $(s).hidden = s !== id; $('availability').hidden = id !== 'ask'; };
+const show = (id) => {
+  for (const s of ['ask', 'wait', 'call', 'done']) $(s).hidden = s !== id;
+  $('page').hidden = id === 'call';
+};
 const STATUS = {
   now: 'A person is available now.',
   backup: 'The main team is away, but on-call staff are available.',
@@ -11,13 +14,22 @@ const STATUS = {
 };
 
 let link = null;
+let waitingSince = 0;
 let helper = null; // who is helping, or was before they lost connection
 const call = new Call({ isStaff: false, send: (m) => link?.send(m) });
 
 const org = await (await fetch('/api/config')).json();
-$('heading').textContent = `Talk to a person at ${org.name}`;
+$('org').textContent = org.name;
+document.title = `Talk to a person at ${org.name}`;
 $('ref-label').textContent = org.referenceLabel || 'Reference';
-$('category').append(new Option('Choose one', ''), ...Object.entries(org.categories).map(([k, v]) => new Option(v, k)));
+$('categories').append(...Object.entries(org.categories).map(([value, text]) => {
+  const label = document.createElement('label');
+  const input = Object.assign(document.createElement('input'), { type: 'radio', name: 'category', value, required: true });
+  const span = document.createElement('span');
+  span.textContent = text;
+  label.append(input, span);
+  return label;
+}));
 
 async function availability() {
   if ($('ask').hidden) return;
@@ -29,13 +41,13 @@ async function availability() {
 }
 setInterval(availability, 10000);
 
-$('ask').onsubmit = async (e) => {
+$('ask-form').onsubmit = async (e) => {
   e.preventDefault();
   $('ask-error').textContent = '';
   try {
     const res = await fetch('/api/requests', {
       method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ category: $('category').value, description: $('description').value, name: $('name').value, bookingRef: $('booking').value }),
+      body: JSON.stringify({ category: $('ask-form').elements.category.value, description: $('description').value, name: $('name').value, bookingRef: $('booking').value }),
     });
     const body = await res.json();
     if (!res.ok) throw new Error(body.error);
@@ -47,6 +59,7 @@ $('ask').onsubmit = async (e) => {
 };
 
 function begin(token) {
+  waitingSince = Date.now();
   link = connect({ requestToken: token }, {
     onRelink: () => call.relinked(),
     onLink: (up) => ($('link-lost').hidden = up),
@@ -60,24 +73,42 @@ function update(s) {
     if (helper) call.stop();
     show('wait');
     $('retry').hidden = true;
-    $('wait-text').textContent = helper ? `${helper} lost connection. We are finding someone else.`
-      : s.tier === 'primary' ? 'We are asking the team now.' : 'The main team has not answered. We are asking on-call staff.';
-    $('wait-more').textContent = 'Keep this page open. We will tell you when a person accepts.';
+    if (helper) waitingSince = Date.now();
+    $('wait-text').textContent = helper ? `${helper} lost connection. Finding someone else` : 'Finding you a person';
+    $('wait-more').textContent = 'Keep this page open. We will connect you the moment someone accepts.';
+    const primary = s.tier === 'primary';
+    stop('primary', primary ? 'now' : 'missed', primary ? 'Asking now' : 'Did not answer');
+    stop('backup', primary ? 'next' : 'now', primary ? 'Next, if the main team does not answer' : 'Asking now');
+    helper = null;
   } else if (s.state === 'unavailable') {
     show('wait');
     $('retry').hidden = false;
-    $('wait-text').textContent = 'We could not reach anyone just now.';
-    $('wait-more').textContent = 'We asked everyone who was available and nobody could take your request. You can try again.';
+    $('wait-text').textContent = 'We could not reach anyone just now';
+    $('wait-more').textContent = 'We asked everyone who was available. You can try again.';
+    stop('primary', 'missed', 'Did not answer');
+    stop('backup', 'missed', 'Did not answer');
     helper = null;
   } else if (s.state === 'accepted' || s.state === 'active') {
     show('call');
     call.start(s.iceServers);
-    $('peer').textContent = s.helperOnline ? `${s.helper} is with you` : `${s.helper} is reconnecting`;
+    call.setPeer(s.helper, s.helperOnline);
     helper = s.helper;
-  } else over(s.state === 'cancelled' ? 'Your request was cancelled.' : 'This session has ended. Thank you.');
+  } else over(s.state === 'cancelled' ? 'Your request was cancelled' : 'Session ended. Thank you for getting in touch');
 }
 
+// One stop on the route the request travels: next, now or missed.
+function stop(which, mode, text) {
+  $(`stop-${which}`).dataset.mode = mode;
+  $(`stop-${which}`).querySelector('span').textContent = text;
+}
+setInterval(() => {
+  const line = document.querySelector('#wait:not([hidden]) [data-mode="now"] span');
+  const secs = Math.floor((Date.now() - waitingSince) / 1000);
+  if (line) line.textContent = `Asking now. You have waited ${secs < 60 ? `${secs} seconds` : `${Math.floor(secs / 60)} min ${secs % 60} s`}`;
+}, 1000);
+
 function over(text) {
+  $('end-dialog').close();
   call.stop();
   link?.close();
   link = null;
@@ -88,9 +119,10 @@ function over(text) {
   show('done');
 }
 
-$('leave').onclick = () => { link?.send({ type: 'leave' }); over('Your request was cancelled.'); };
+$('leave').onclick = () => { link?.send({ type: 'leave' }); over('Your request was cancelled'); };
+$('btn-end').onclick = () => $('end-dialog').showModal();
 $('end').onclick = () => link?.send({ type: 'leave' });
-$('retry').onclick = () => link?.send({ type: 'retry' });
+$('retry').onclick = () => { waitingSince = Date.now(); link?.send({ type: 'retry' }); };
 $('again').onclick = () => { show('ask'); availability(); };
 
 const saved = sessionStorage.getItem('request');

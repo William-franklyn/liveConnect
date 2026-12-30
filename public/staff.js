@@ -1,5 +1,5 @@
 // staff.js : the dashboard for front desk and backup staff.
-import { Call, connect } from '/call.js';
+import { Call, connect, initials } from '/call.js';
 
 const $ = (id) => document.getElementById(id);
 let link = null;
@@ -9,6 +9,7 @@ let known = new Set(); // offers we already alerted about
 let receivedAt = 0;
 let customerUrl = '';
 const call = new Call({ isStaff: true, send: (m) => link?.send(m) });
+$('panel-extra').append($('request')); // the request sits above the chat during a call
 
 // Two ways in. On the laptop: the admin PIN, then choose who you are. From
 // outside: a private link whose key comes after the #, a part browsers never
@@ -29,18 +30,22 @@ $('signin-form').onsubmit = async (e) => {
     const res = await fetch('/api/admin', { method: 'POST', body: JSON.stringify({ pin }) });
     const body = await res.json();
     if (!res.ok) throw new Error(body.error);
-    $('signin-text').textContent = 'Who are you today?';
+    $('signin-title').textContent = 'Who are you today?';
+    $('signin-text').textContent = '';
     $('signin-form').hidden = true;
     $('who').hidden = false;
     $('who').replaceChildren(...body.staff.map((s) => {
-      const b = el('button', s.name);
+      const b = el('button');
+      b.append(el('b', initials(s.name)), el('span', s.name), el('small', s.role === 'primary' ? 'Main team' : 'Backup'));
       b.onclick = () => signIn({ pin, staffId: s.id });
       return b;
     }));
   } catch (err) {
+    $('pin').value = '';
     $('signin-text').textContent = err instanceof TypeError ? 'Could not reach the server.' : err.message;
   }
 };
+$('pin').oninput = () => { if ($('pin').value.length === 4) $('signin-form').requestSubmit(); };
 $('switch').onclick = () => { sessionStorage.removeItem('login'); location.reload(); };
 
 function signIn(login) {
@@ -51,9 +56,12 @@ function signIn(login) {
     onLink: (up) => ($('link-lost').hidden = up),
     onDenied: (code) => {
       call.stop();
+      $('call').hidden = true;
+      $('page').hidden = false;
       $('board').hidden = true;
       $('signin').hidden = false;
       $('signin-text').textContent = code === 4001 ? 'Your dashboard was opened in another tab.' : 'That sign-in was not accepted.';
+      $('signin-title').textContent = 'Staff sign in';
       $('signin-form').hidden = false;
       $('who').hidden = true;
       sessionStorage.removeItem('login');
@@ -70,12 +78,13 @@ function signIn(login) {
 // changes on every restart, so keep checking and redraw the QR when it does.
 async function loadInvite() {
   try {
-    const { customerUrl: url } = await (await fetch('/api/config')).json();
+    const { customerUrl: url, name } = await (await fetch('/api/config')).json();
+    $('org').textContent = name;
     if (url === customerUrl) return;
     customerUrl = url;
     $('qr').src = `/qr.svg?${Date.now()}`;
-    $('invite-link').href = $('invite-link').textContent = url;
-    $('invite').hidden = !url || !!sessionId;
+    $('invite-link').href = url;
+    $('invite').hidden = !url;
   } catch {}
 }
 loadInvite();
@@ -89,17 +98,16 @@ function update(s) {
   $('me').textContent = me.name;
   const on = me.status === 'available';
   const ready = on && (me.role === 'primary' || me.optedIn);
-  $('my-state').textContent = session ? 'You are helping someone, so new requests go to others.'
-    : ready ? 'You are available. Requests will appear here.'
-    : on ? 'Join the backup list below to receive requests.' : 'You are away. You will not receive requests.';
-  $('toggle-status').textContent = on ? 'Set me as away' : "I'm available";
-  $('toggle-status').className = on ? '' : 'primary';
-  $('switch').hidden = !!session;
-  $('opt-in').hidden = me.role !== 'backup' || !!session;
-  $('toggle-opt-in').textContent = me.optedIn ? 'Leave the backup list' : 'I agree, add me to the backup list';
-
-  $('offers-box').hidden = !!session;
-  $('invite').hidden = !!session || !customerUrl;
+  $('me-initials').textContent = initials(me.name);
+  $('me-role').textContent = me.role === 'primary' ? 'Main team' : 'Backup';
+  $('presence').dataset.ready = ready;
+  $('my-title').textContent = ready ? 'You are available' : on ? 'One more step' : 'You are away';
+  $('my-state').textContent = ready ? 'New requests ring here.' : on ? 'Join the backup list to receive requests.' : 'Switch on to receive requests.';
+  $('toggle-status').setAttribute('aria-checked', on);
+  $('opt-in').hidden = me.role !== 'backup';
+  $('toggle-opt-in').textContent = me.optedIn ? 'Leave the backup list' : 'I agree, add me';
+  $('toggle-opt-in').className = me.optedIn ? '' : 'primary';
+  $('count').textContent = s.offers.length || '';
   drawOffers();
   const fresh = s.offers.filter((o) => !known.has(o.id));
   known = new Set(s.offers.map((o) => o.id));
@@ -107,16 +115,18 @@ function update(s) {
   document.title = s.offers.length ? `(${s.offers.length}) Someone needs help` : 'Staff dashboard';
 
   $('request').hidden = $('call').hidden = !session;
+  $('page').hidden = !!session;
   if (session) {
     $('request-what').textContent = session.category;
     $('request-text').textContent = session.description || 'No description given.';
-    $('request-ref').textContent = session.bookingRef ? `Reference given: ${session.bookingRef}. Not verified, so check it before sharing private details.` : 'No reference given. Identity not verified.';
-    $('peer').textContent = session.customerOnline ? session.customer : `${session.customer} is reconnecting`;
+    $('request-ref').textContent = session.bookingRef ? `Reference ${session.bookingRef}. Not verified, so check it before sharing private details.` : 'No reference given. Identity not verified.';
+    call.setPeer(session.customer, session.customerOnline);
     if (sessionId && sessionId !== session.id) call.stop();
     call.start(s.iceServers);
     sessionId = session.id;
   } else if (sessionId) {
     call.stop();
+    $('end-dialog').close();
     sessionId = null;
   }
 }
@@ -124,7 +134,7 @@ function update(s) {
 function drawOffers() {
   if (!state) return;
   const box = $('offers');
-  if (!state.offers.length) return box.replaceChildren(el('p', 'Nobody is waiting.', 'soft'));
+  if (!state.offers.length) return box.replaceChildren(el('p', state.me.status === 'available' ? 'No one is waiting. Keep this page open and you will hear a sound when someone needs help.' : 'Requests will not reach you while you are away.', 'empty'));
   // Keep existing cards so a button never disappears under someone's finger.
   const cards = new Map([...box.querySelectorAll('.offer')].map((c) => [c.dataset.id, c]));
   box.replaceChildren(...state.offers.map((o) => {
@@ -141,7 +151,7 @@ function drawOffers() {
       card.append(info, accept, decline);
     }
     const secs = Math.round((o.waitedMs + Date.now() - receivedAt) / 1000);
-    card.querySelector('.waited').textContent = `Waiting ${secs} s${o.tier === 'backup' ? ', main team did not answer' : ''}`;
+    card.querySelector('.waited').textContent = `Waiting ${secs < 60 ? `${secs} s` : `${Math.floor(secs / 60)} min ${secs % 60} s`}${o.tier === 'backup' ? '. The main team did not answer' : ''}`;
     return card;
   }));
 }
@@ -180,3 +190,13 @@ $('toggle-status').onclick = () => {
 $('toggle-opt-in').onclick = () => link.send({ type: 'opt_in', yes: !state.me.optedIn });
 $('end-yes').onclick = () => link.send({ type: 'end', resolved: true });
 $('end-no').onclick = () => link.send({ type: 'end', resolved: false });
+$('btn-end').onclick = () => $('end-dialog').showModal();
+$('copy-link').onclick = async () => {
+  try {
+    await navigator.clipboard.writeText(customerUrl);
+    $('copy-link').textContent = 'Copied';
+  } catch {
+    $('copy-link').textContent = 'Could not copy';
+  }
+  setTimeout(() => ($('copy-link').textContent = 'Copy link'), 2000);
+};

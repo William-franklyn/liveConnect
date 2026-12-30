@@ -19,15 +19,42 @@ export class Call {
     this.sid = null; // id of the current connection, so late messages from an old one are ignored
     this.early = []; // addresses that arrived before the description they belong to
     this.running = false;
+    $('call').innerHTML = VIEW; // fixed text from this file, nothing a person typed
     for (const lane of LANES) $(`btn-${lane}`).onclick = () => this.toggle(lane);
     if (!navigator.mediaDevices?.getDisplayMedia) $('btn-screen').hidden = true; // phones can't share
+    $('stop-sharing').onclick = () => this.setTrack('screen', null);
+    $('btn-unmute').onclick = () => { $('remote-audio').play(); $('btn-unmute').hidden = true; };
+
+    $('btn-chat').onclick = () => this.openChat(!this.chatOpen);
+    $('chat-close').onclick = () => this.openChat(false);
     $('chat-form').onsubmit = (e) => {
       e.preventDefault();
       const text = $('chat-input').value.trim();
       if (text) this.send({ type: 'chat', text });
       $('chat-input').value = '';
     };
-    $('btn-unmute').onclick = () => { $('remote-audio').play(); $('btn-unmute').hidden = true; };
+
+    if (document.fullscreenEnabled) $('btn-full').onclick = () => $('tile-screen').requestFullscreen();
+    else $('btn-full').hidden = true;
+    for (const id of ['remote-cam', 'remote-screen', 'local-cam']) $(id).onresize = () => this.layout();
+    new ResizeObserver(() => this.layout()).observe($('stage'));
+    // Keep the newest message in view when the keyboard squeezes the chat.
+    new ResizeObserver(() => ($('chat-scroll').scrollTop = $('chat-scroll').scrollHeight)).observe($('chat-scroll'));
+    // When a phone keyboard opens, only the visible part of the screen shrinks.
+    // Following it keeps the message box above the keyboard.
+    const fit = () => document.documentElement.style.setProperty('--app-h', `${window.visualViewport?.height ?? innerHeight}px`);
+    window.visualViewport?.addEventListener('resize', fit);
+    fit();
+    setInterval(() => this.clock(), 1000);
+  }
+
+  setPeer(name, online) {
+    $('peer').textContent = name;
+    $('avatar').textContent = initials(name);
+    $('remote-label').textContent = name;
+    $('chat-empty-name').textContent = name;
+    this.peerOnline = online;
+    this.showStatus();
   }
 
   // Called on every state update, so it must do nothing when all is well.
@@ -35,8 +62,16 @@ export class Call {
     this.iceServers = iceServers;
     if (this.running) return;
     this.running = true;
+    document.body.classList.add('in-call');
     $('chat-log').replaceChildren();
+    $('chat-empty').hidden = false;
+    this.connectedAt = null;
+    this.lastFrom = null;
+    this.unread = 0;
+    this.openChat(matchMedia('(min-width: 900px)').matches);
+    $('mic-hint').hidden = false;
     this.showRemote({});
+    this.paint();
     this.status('Connecting');
     this.send({ type: 'ready' });
   }
@@ -49,6 +84,7 @@ export class Call {
 
   stop() {
     this.running = false;
+    document.body.classList.remove('in-call');
     for (const lane of LANES) { this.tracks[lane]?.stop(); this.tracks[lane] = null; }
     this.pc?.close();
     this.pc = null;
@@ -124,10 +160,10 @@ export class Call {
     };
     pc.onconnectionstatechange = () => {
       if (pc !== this.pc) return;
-      if (pc.connectionState === 'connected') { this.status('Connected'); this.tellMedia(); }
-      if (pc.connectionState === 'disconnected') this.status('Connection is weak, trying to recover');
+      if (pc.connectionState === 'connected') { this.connectedAt ??= Date.now(); this.status('Connected'); this.tellMedia(); }
+      if (pc.connectionState === 'disconnected') this.status('Weak connection, recovering');
       if (pc.connectionState === 'failed') {
-        this.status('Voice and video could not connect. Chat still works. Trying again');
+        this.status('Voice is retrying. Chat works');
         if (!this.isStaff) setTimeout(() => { if (pc === this.pc && this.running) this.send({ type: 'ready' }); }, 3000);
       }
     };
@@ -175,29 +211,173 @@ export class Call {
 
   // ---------------- drawing ----------------
   paint() {
-    const words = { mic: ['Turn on mic', 'Mute'], cam: ['Turn on camera', 'Turn off camera'], screen: ['Share screen', 'Stop sharing'] };
+    const words = { mic: ['Unmute', 'Mute'], cam: ['Start video', 'Stop video'], screen: ['Share', 'Stop'] };
     for (const lane of LANES) {
-      $(`btn-${lane}`).textContent = words[lane][this.tracks[lane] ? 1 : 0];
-      $(`btn-${lane}`).classList.toggle('on', !!this.tracks[lane]);
+      const on = !!this.tracks[lane];
+      const b = $(`btn-${lane}`);
+      b.classList.toggle('off', !on && lane !== 'screen');
+      b.classList.toggle('on', on && lane === 'screen');
+      b.querySelector('span').textContent = words[lane][on ? 1 : 0];
+      if (lane !== 'screen') setIcon(b, on ? lane : `${lane}-off`);
     }
+    if (this.tracks.mic) $('mic-hint').hidden = true;
     $('sharing').hidden = !this.tracks.screen;
-    $('local-cam').hidden = !this.tracks.cam;
+    $('tile-self').hidden = !this.tracks.cam;
     $('local-cam').srcObject = this.tracks.cam ? new MediaStream([this.tracks.cam]) : null;
+    this.layout();
   }
   showRemote({ mic = false, cam = false, screen = false }) {
     $('remote-cam').hidden = !cam;
-    $('remote-screen').hidden = !screen;
-    $('remote-mic').textContent = mic ? 'Their mic is on' : 'Their mic is off';
+    $('tile-screen').hidden = !screen;
+    if (!screen && document.fullscreenElement) document.exitFullscreen();
+    setIcon($('remote-mic'), mic ? 'mic' : 'mic-off');
+    $('remote-mic').setAttribute('aria-label', mic ? 'Their microphone is on' : 'Their microphone is off');
+    this.layout();
   }
-  status(text) { $('call-status').textContent = text; }
+
+  // Works out the size of every picture. Cameras may lose a little at the edges
+  // to fill the space, but never enough to cut a face. A shared screen is always
+  // shown whole, because its edges matter.
+  layout() {
+    const stage = $('stage');
+    const W = stage.clientWidth, H = stage.clientHeight, gap = 10;
+    if (W < 40 || H < 40) return;
+    const ratio = (id) => { const v = $(id); return !v.hidden && v.videoWidth ? v.videoWidth / v.videoHeight : 4 / 3; };
+    const people = [['tile-remote', ratio('remote-cam')]];
+    if (!$('tile-self').hidden) people.push(['tile-self', ratio('local-cam')]);
+
+    const box = (x, y, w, h, r, slack) => {
+      const shape = Math.min(r * slack, Math.max(r / slack, w / h));
+      const bw = Math.min(w, h * shape), bh = bw / shape;
+      return { x: x + (w - bw) / 2, y: y + (h - bh) / 2, w: bw, h: bh };
+    };
+    const place = (id, b) => Object.assign($(id).style, { left: `${b.x}px`, top: `${b.y}px`, width: `${b.w}px`, height: `${b.h}px` });
+    const split = (x, y, w, h, sideways) => {
+      const n = people.length;
+      const cw = sideways ? (w - gap * (n - 1)) / n : w, ch = sideways ? h : (h - gap * (n - 1)) / n;
+      return people.map(([id, r], i) => [id, box(x + (sideways ? i * (cw + gap) : 0), y + (sideways ? 0 : i * (ch + gap)), cw, ch, r, 1.5)]);
+    };
+
+    if (!$('tile-screen').hidden) {
+      const v = $('remote-screen');
+      const r = v.videoWidth ? v.videoWidth / v.videoHeight : 16 / 9;
+      const wide = W > H * 1.2;
+      const strip = wide ? Math.min(230, W * 0.25) : Math.min(150, H * 0.3);
+      place('tile-screen', wide ? box(0, 0, W - strip - gap, H, r, 1) : box(0, 0, W, H - strip - gap, r, 1));
+      const tall = Math.min(H, people.length * strip * 0.8);
+      const spots = wide ? split(W - strip, (H - tall) / 2, strip, tall, false) : split(0, H - strip, W, strip, true);
+      spots.forEach((s) => place(...s));
+    } else {
+      // Two people: side by side or stacked, whichever gives bigger pictures.
+      const area = (list) => list.reduce((sum, [, b]) => sum + b.w * b.h, 0);
+      const [a, b] = [split(0, 0, W, H, true), split(0, 0, W, H, false)];
+      (area(a) >= area(b) ? a : b).forEach((s) => place(...s));
+    }
+  }
+
+  status(text) { this.statusText = text; this.showStatus(); }
+  showStatus() {
+    const text = this.peerOnline === false ? 'Reconnecting' : this.statusText || '';
+    $('call-status').textContent = text;
+    $('call-status').dataset.ok = text === 'Connected';
+  }
+  clock() {
+    if (!this.running) return;
+    const s = this.connectedAt ? Math.floor((Date.now() - this.connectedAt) / 1000) : null;
+    $('call-time').textContent = s === null ? '' : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+  }
+
+  // ---------------- chat ----------------
+  openChat(open) {
+    this.chatOpen = open;
+    $('call').classList.toggle('chat-open', open);
+    $('btn-chat').setAttribute('aria-expanded', open);
+    if (open) {
+      this.unread = 0;
+      $('chat-peek').hidden = true;
+      $('chat-scroll').scrollTop = $('chat-scroll').scrollHeight;
+    }
+    $('unread').hidden = !this.unread;
+  }
   addChat(text, who) {
     const p = document.createElement('p');
-    p.className = who;
+    p.className = `${who}${who === this.lastFrom ? ' same' : ''}`;
     p.textContent = text; // textContent, never innerHTML: chat can't inject code
+    if (who !== 'notice') {
+      $('chat-empty').hidden = true;
+      const t = document.createElement('time');
+      t.textContent = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+      p.append(t);
+    }
+    this.lastFrom = who;
     $('chat-log').append(p);
-    p.scrollIntoView({ block: 'nearest' });
+    $('chat-scroll').scrollTop = $('chat-scroll').scrollHeight;
+    if (!this.chatOpen && who !== 'mine') {
+      if (who === 'theirs') $('unread').textContent = ++this.unread;
+      $('unread').hidden = !this.unread;
+      $('chat-peek').textContent = text;
+      $('chat-peek').hidden = false;
+      clearTimeout(this.peekTimer);
+      this.peekTimer = setTimeout(() => ($('chat-peek').hidden = true), 6000);
+    }
   }
 }
+
+export const icon = (name) => `<svg class="icon" aria-hidden="true"><use href="/icons.svg#${name}"></use></svg>`;
+const setIcon = (parent, name) => parent.querySelector('use').setAttribute('href', `/icons.svg#${name}`);
+export const initials = (name) => name.split(/\s+/).filter(Boolean).map((w) => w[0]).filter((c, i, all) => i === 0 || i === all.length - 1).join('').toUpperCase();
+
+const control = (id, ic, label) => `<button type="button" class="ctl" id="${id}"><i>${icon(ic)}</i><span>${label}</span></button>`;
+
+// The call screen, used by both sides.
+const VIEW = `
+  <div class="call-main">
+    <div class="call-top">
+      <div><strong id="peer"></strong><span id="call-status" role="status"></span></div>
+      <span id="call-time"></span>
+    </div>
+    <p id="sharing" hidden>You are sharing your screen <button type="button" id="stop-sharing">Stop sharing</button></p>
+    <div id="stage">
+      <div class="tile" id="tile-screen" hidden>
+        <video id="remote-screen" autoplay playsinline muted></video>
+        <button type="button" id="btn-full" aria-label="View full screen">${icon('full')}</button>
+      </div>
+      <div class="tile" id="tile-remote">
+        <div id="avatar" aria-hidden="true"></div>
+        <video id="remote-cam" autoplay playsinline muted hidden></video>
+        <div class="who"><span id="remote-mic" role="img">${icon('mic-off')}</span><span id="remote-label"></span></div>
+      </div>
+      <div class="tile" id="tile-self" hidden>
+        <video id="local-cam" autoplay playsinline muted></video>
+        <div class="who">You</div>
+      </div>
+    </div>
+    <audio id="remote-audio" autoplay></audio>
+    <div class="float">
+      <button type="button" id="btn-unmute" hidden>${icon('sound')} Tap to hear them</button>
+      <p id="chat-peek" hidden></p>
+      <p id="mic-hint">Your microphone is off. Tap Unmute to talk.</p>
+    </div>
+    <div class="dock">
+      ${control('btn-mic', 'mic-off', 'Unmute')}
+      ${control('btn-cam', 'cam-off', 'Start video')}
+      ${control('btn-screen', 'screen', 'Share')}
+      <button type="button" class="ctl" id="btn-chat"><i>${icon('chat')}<b id="unread" hidden></b></i><span>Chat</span></button>
+      ${control('btn-end', 'end', 'End')}
+    </div>
+  </div>
+  <aside class="panel" aria-label="Chat">
+    <div class="panel-top"><h2>Chat</h2><button type="button" id="chat-close" aria-label="Close chat">${icon('close')}</button></div>
+    <div id="panel-extra"></div>
+    <div id="chat-scroll">
+      <p id="chat-empty">Only you and <span id="chat-empty-name"></span> can see these messages. They are not saved. Never send card numbers or passwords.</p>
+      <div id="chat-log" aria-live="polite"></div>
+    </div>
+    <form id="chat-form">
+      <input id="chat-input" maxlength="1000" autocomplete="off" enterkeyhint="send" aria-label="Message" placeholder="Write a message">
+      <button aria-label="Send message">${icon('send')}</button>
+    </form>
+  </aside>`;
 
 // One WebSocket that signs in, reconnects by itself, and stops when told to.
 export function connect(hello, { onMessage, onLink, onRelink, onDenied }) {
