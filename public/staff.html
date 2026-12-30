@@ -78,17 +78,29 @@
           <button id="alerts-on" class="primary">Turn on alerts</button>
           <button id="alerts-test">Send me a test</button>
         </section>
-        <section id="phone" hidden>
-          <h2>Get alerts on your phone</h2>
-          <p id="phone-text"></p>
-          <button id="phone-connect">Connect my phone</button>
-          <div id="phone-steps" hidden><img id="phone-qr" alt="QR code that opens the staff app" width="208" height="208"><p>Then type this code in the app. It works once, for 10 minutes.</p><strong id="phone-code"></strong></div>
+        <section id="invite" class="code-card" hidden>
+          <img id="qr" alt="QR code that opens the customer help page" width="116" height="116">
+          <div>
+            <h2>Customer code</h2>
+            <p id="invite-text">Customers scan this to ask for help.</p>
+            <div class="actions"><button id="copy-link">Copy link</button><a id="invite-link" class="button" target="_blank" rel="noopener">Open</a></div>
+          </div>
         </section>
-        <section id="invite" hidden>
-          <h2>Customer code</h2>
-          <p>Scan to open the help page.</p>
-          <img id="qr" alt="QR code that opens the customer help page" width="208" height="208">
-          <div class="actions"><button id="copy-link">Copy link</button><a id="invite-link" class="button" target="_blank" rel="noopener">Open</a></div>
+        <section id="phone" hidden>
+          <div id="phone-start">
+            <h2>Get alerts on your phone</h2>
+            <p id="phone-text"></p>
+            <button id="phone-connect">Connect my phone</button>
+          </div>
+          <div id="phone-steps" class="code-card" hidden>
+            <img id="phone-qr" alt="QR code that opens the staff app" width="116" height="116">
+            <div>
+              <h2>Scan with your phone</h2>
+              <p>Then type this code there. It works once, for 10 minutes.</p>
+              <strong id="phone-code"></strong>
+              <button id="phone-close">Close</button>
+            </div>
+          </div>
         </section>
       </aside>
     </main>

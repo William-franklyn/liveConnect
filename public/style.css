@@ -125,7 +125,7 @@ legend { padding: 0; margin-bottom: 10px; }
 .desk aside { display: grid; gap: 32px; align-content: start; }
 .desk aside section { display: grid; gap: 12px; justify-items: start; }
 .desk aside p { color: var(--slate); font-size: 15px; }
-#qr { background: #fff; border: 1px solid var(--line); border-radius: 18px; padding: 6px; }
+#qr, #phone-qr { background: #fff; border: 1px solid var(--line); border-radius: 16px; padding: 4px; }
 @media (min-width: 900px) { .desk { grid-template-columns: 1fr 270px; gap: 64px; margin-top: 44px; } .offer button { flex: 0 0 auto; } }
 
 /* ---------- city photo behind the pages. Words sit on white or on a dark shade, never on the bare photo ---------- */
@@ -155,9 +155,10 @@ legend { padding: 0; margin-bottom: 10px; }
   .guest .intro { min-height: calc(47vh - 68px); min-height: calc(47svh - 68px); align-content: end; }
   .guest .center, #signin, #join { margin-top: 36vh; margin-top: 36svh; }
   .staff #signin { margin-top: 42svh; }
-  .desk { margin-top: 20svh; }
+  .desk { margin: 14px auto 24px; gap: 12px; }
+  .desk aside { gap: 12px; }
 }
-@media (min-width: 900px) { .sheet { border: 0; padding: 34px; } .desk { grid-template-columns: 1fr 300px; gap: 20px; } .queue { padding: 26px; min-height: 380px; } }
+@media (min-width: 900px) { .sheet { border: 0; padding: 34px; } .desk { grid-template-columns: 1fr 410px; gap: 20px; margin-top: 28px; } .queue { padding: 26px; min-height: 380px; } }
 
 /* ---------- the call. It always fits the screen exactly: nothing to scroll to ---------- */
 body.in-call { overflow: hidden; background: var(--deep); }
@@ -291,8 +292,20 @@ dialog form { display: grid; gap: 10px; margin-top: 20px; }
 #install { margin: 0; padding-left: 22px; display: grid; gap: 14px; text-align: left; }
 #code-form { display: grid; gap: 14px; }
 #code { text-align: center; font-size: 28px; font-weight: 600; letter-spacing: .2em; }
-#phone-steps { display: grid; gap: 12px; }
-#phone-code { font-size: 34px; font-weight: 650; letter-spacing: .08em; }
+/* Everything on the dashboard fits one screen: codes sit beside their text. */
+.desk aside .code-card:not([hidden]) { display: flex; align-items: center; gap: 16px; }
+.code-card img { flex: none; }
+.code-card > div, #phone-start { display: grid; gap: 10px; justify-items: start; }
+.code-card button, .code-card .button { min-height: 42px; padding: 0 16px; }
+.code-card .actions { gap: 8px; }
+@media (max-width: 899px) {
+  #board .queue, .desk aside section { padding: 16px; }
+  #presence { padding: 16px 18px; margin-bottom: 18px; }
+  .code-card img { width: 104px; height: 104px; }
+  .code-card button, .code-card .button { padding: 0 13px; }
+  .code-card .actions { flex-wrap: nowrap; }
+}
+#phone-code { font-size: 30px; line-height: 1.1; font-weight: 650; letter-spacing: .08em; }
 
 /* ---------- the city behind a call. To go back to plain black, delete this block and uncomment the last line ---------- */
 .in-call #backdrop { bottom: 0; height: auto; }

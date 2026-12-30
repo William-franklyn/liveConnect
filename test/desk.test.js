@@ -9,6 +9,7 @@ import { createApp } from '../server/app.js';
 import { openDb, syncStaff, checkOrg, everyone, hash } from '../server/db.js';
 import { Desk } from '../server/desk.js';
 import { maskCards, clientIp, pinOk } from '../server/safety.js';
+import { linkState } from '../server/reach.js';
 import { cleanSubscription } from '../server/push.js';
 import { summarize } from '../server/report.js';
 import { createNotifier, emailText, slackMessage } from '../server/notify.js';
@@ -589,6 +590,17 @@ test('the admin PIN never works through a public address, whichever program prov
   const req = (host, headers = {}) => ({ headers: { host, ...headers } });
   for (const host of ['localhost:8080', '192.168.1.5:8443', '[::1]:8080']) assert.equal(pinOk(req(host), '0000'), true, host);
   for (const r of [req('my-laptop.name.ts.net'), req('a.trycloudflare.com'), req('localhost:8080', { 'x-forwarded-for': '1.2.3.4' }), req('localhost:8080', { 'tailscale-funnel-request': '?1' }), req(undefined)]) assert.equal(pinOk(r, '0000'), false);
+});
+
+test('public link: shown only once it exists, and a Wi-Fi that hides it is noticed', async () => {
+  const sleep = async () => {};
+  let asked = 0;
+  const later = async () => ++asked > 3;
+  let localAsked = 0;
+  assert.equal(await linkState('a.test', { sleep, exists: later, local: async () => { localAsked++; assert.ok(asked > 3, 'the router is not asked too early'); } }), 'ready');
+  assert.equal(localAsked, 1);
+  assert.equal(await linkState('a.test', { sleep, exists: async () => true, local: async () => { throw new Error('ENOTFOUND'); } }), 'blocked');
+  assert.equal(await linkState('a.test', { sleep, exists: async () => { throw new Error('offline'); }, local: async () => {} }), 'unknown');
 });
 
 test('sign-in list: a typed name joins a team, survives a restart, is not doubled, and can be removed', () => {

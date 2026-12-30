@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import QRCode from 'qrcode';
 import { createApp } from './app.js';
 import { ADMIN_PIN } from './safety.js';
+import { linkState } from './reach.js';
 import { createNotifier } from './notify.js';
 import { getCertificate } from './tls.js';
 import { listInterfaces } from './net-utils.js';
@@ -60,8 +61,8 @@ const port = Number(args.port);
 const securePort = Number(args['https-port']);
 
 // Prints the two links that matter, and a QR code for the customer one.
-async function showLinks(customerUrl, note, online = false) {
-  app.setCustomerUrl(customerUrl, { online });
+async function showLinks(customerUrl, note, online = false, problem = '') {
+  app.setCustomerUrl(customerUrl, { online, note: problem });
   console.log(`\n  CUSTOMER : ${customerUrl}`);
   console.log(`             ${note}`);
   console.log(`  ADMIN    : http://localhost:${port}/admin`);
@@ -79,7 +80,10 @@ app.server.listen(port, () => {
   }
   const [wifi] = listInterfaces();
   if (args.url) showLinks(`${fixed}/help`, 'Your permanent address. Keep the program that provides it running.', true);
-  else if (args.online) console.log('\n  Getting your public link. This takes a few seconds.');
+  else if (args.online) {
+    app.setCustomerUrl('', { note: 'Getting your public link ready. This takes up to a minute.' });
+    console.log('\n  Getting your public link. This takes a few seconds.');
+  }
   else if (wifi) showLinks(`https://${wifi.ip}:${securePort}/help`, 'Same Wi-Fi only. Accept the one-time warning.');
   else showLinks(`http://localhost:${port}/help`, 'No Wi-Fi found, so this only works on this laptop.');
 });
@@ -88,8 +92,14 @@ app.secureServer.listen(securePort);
 let tunnel = null;
 if (args.online && !fixed) {
   tunnel = startTunnel(port, {
-    onUrl: (url) => showLinks(`${url}/help`, 'Works from anywhere.', true),
-    onExit: (err) => { if (err) console.log(err.code === 'ENOENT' ? INSTALL_HELP : `  Public link stopped: ${err.message}`); },
+    onUrl: async (url) => {
+      console.log('  Got it. Waiting until the internet knows the new address, up to a minute.');
+      const state = await linkState(new URL(url).hostname);
+      const problem = state === 'blocked' ? 'This Wi-Fi does not find the link. On the phone, use mobile data or change its Wi-Fi DNS to 1.1.1.1.'
+        : state === 'unknown' ? 'The link may not be ready yet. Wait a minute before you scan.' : '';
+      showLinks(`${url}/help`, problem || 'Ready. Works from anywhere.', true, problem);
+    },
+    onExit: (err) => { if (!err) return; app.setCustomerUrl('', { note: 'The public link stopped. Look at the terminal for the reason.' }); console.log(err.code === 'ENOENT' ? INSTALL_HELP : `  Public link stopped: ${err.message}`); },
   });
 }
 

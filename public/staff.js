@@ -10,6 +10,7 @@ let receivedAt = 0;
 let customerUrl = '';
 let appUrl = ''; // only known when liveConnect has a public address
 let pushKey = '';
+let note = ''; // what the server says about the public link
 let brand = '';
 const call = new Call({ isStaff: true, send: (m) => link?.send(m) });
 $('panel-extra').append($('request')); // the request sits above the chat during a call
@@ -130,10 +131,12 @@ function signIn(login) {
 // changes on every restart, so keep checking and redraw the QR when it does.
 async function loadInvite() {
   try {
-    const { customerUrl: url, name, appUrl: app, pushKey: key } = await (await fetch('/api/config')).json();
+    const { customerUrl: url, name, appUrl: app, pushKey: key, linkNote } = await (await fetch('/api/config')).json();
     $('org').textContent = brand = name;
     if ($('brand')) $('brand').textContent = name; // in case a call opened before this arrived
     pushKey = key;
+    if (note !== linkNote) { note = linkNote; if (state) drawPhone(); }
+    $('invite-text').textContent = linkNote || 'Customers scan this to ask for help.';
     if (app !== appUrl) { appUrl = app; $('phone-qr').src = `/qr-app.svg?${Date.now()}`; if (state) drawPhone(); }
     if (url === customerUrl) return;
     customerUrl = url;
@@ -407,10 +410,10 @@ $('join-leave').onclick = () => link.send({ type: 'leave' });
 function drawPhone() {
   const { me } = state;
   $('phone').hidden = isApp || !!me.byLink;
-  $('phone-text').textContent = !appUrl ? 'This needs a public address. Stop liveConnect and start it with: npm start -- --online' : me.canRing ? 'Your phone is connected and will ring when someone needs help.' : 'Your phone can ring when someone needs help, even with the app closed.';
+  $('phone-text').textContent = !appUrl ? note || 'This needs a public address. Stop liveConnect and start it with: npm start -- --online' : me.canRing ? 'Your phone is connected and will ring when someone needs help.' : 'Your phone can ring when someone needs help, even with the app closed.';
   $('phone-connect').hidden = !appUrl;
   $('phone-connect').textContent = me.canRing ? 'Connect another phone' : 'Connect my phone';
-  if (!appUrl) $('phone-steps').hidden = true;
+  if (!appUrl) showSteps(false);
   $('alerts').hidden = !isApp;
   const on = me.thisPhone === 'alerts';
   $('alerts-on').hidden = on;
@@ -420,8 +423,14 @@ function drawPhone() {
 $('phone-connect').onclick = () => link.send({ type: 'phone_code' });
 function showCode(code) {
   $('phone-code').textContent = `${code.slice(0, 3)} ${code.slice(3)}`;
-  $('phone-steps').hidden = false;
+  showSteps(true);
 }
+// The QR code takes the place of the text, so the page never grows longer.
+function showSteps(yes) {
+  $('phone-steps').hidden = !yes;
+  $('phone-start').hidden = yes;
+}
+$('phone-close').onclick = () => showSteps(false);
 
 let asking = false;
 $('alerts-on').onclick = async () => {

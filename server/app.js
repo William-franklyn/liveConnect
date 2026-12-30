@@ -32,6 +32,7 @@ export function createApp({ org, dbFile, newKeys = false, tls = null, iceServers
   const desk = new Desk(db, org);
   // The address customers should open. index.js fills it in once it knows it.
   let customerUrl = '';
+  let linkNote = ''; // shown on the admin page when something is wrong with the link
   let isPublic = false; // phones only install the staff app from a real public address
   const origin = () => (customerUrl ? new URL(customerUrl).origin : '');
   pusher ??= createPusher(dbFile === ':memory:' ? null : path.join(path.dirname(dbFile), 'push-keys.json'));
@@ -47,7 +48,7 @@ export function createApp({ org, dbFile, newKeys = false, tls = null, iceServers
 
   const handler = async (req, res) => {
     const { pathname } = new URL(req.url, 'http://x');
-    if (req.method === 'GET' && pathname === '/api/config') return json(res, 200, { name: org.name, referenceLabel: org.referenceLabel, demo: org.demo, categories: org.categories, customerUrl, appUrl: isPublic ? `${origin()}/app` : '', pushKey: pusher.publicKey });
+    if (req.method === 'GET' && pathname === '/api/config') return json(res, 200, { name: org.name, referenceLabel: org.referenceLabel, demo: org.demo, categories: org.categories, customerUrl, appUrl: isPublic ? `${origin()}/app` : '', pushKey: pusher.publicKey, linkNote });
     if (req.method === 'GET' && (pathname === '/qr.svg' || pathname === '/qr-app.svg') && customerUrl) {
       res.writeHead(200, { ...HEADERS, 'content-type': 'image/svg+xml' });
       return res.end(await QRCode.toString(pathname === '/qr-app.svg' ? `${origin()}/app` : customerUrl, { type: 'svg', margin: 2 }));
@@ -111,7 +112,7 @@ export function createApp({ org, dbFile, newKeys = false, tls = null, iceServers
     db, desk, hub, issuedKeys,
     server: servers[0],
     secureServer: servers[1] || null,
-    setCustomerUrl(url, { online = false } = {}) { customerUrl = url; isPublic = online; },
+    setCustomerUrl(url, { online = false, note = '' } = {}) { customerUrl = url; isPublic = online; linkNote = note; },
     async close() {
       hub.close();
       await Promise.all(servers.map((s) => new Promise((done) => { s.close(done); s.closeAllConnections(); })));

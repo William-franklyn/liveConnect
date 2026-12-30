@@ -15,6 +15,8 @@ npm install
 npm start
 ```
 
+If a phone says the address was not found with `--online`, its Wi-Fi is blocking or has not learned the link yet. Use mobile data, or set the DNS of that Wi-Fi to `1.1.1.1` in the phone's settings.
+
 The terminal prints two links and a QR code:
 
 - **CUSTOMER:** what a customer opens or scans.
@@ -140,6 +142,7 @@ stateDiagram-v2
 | :--- | :--- |
 | `server/desk.js` | The rules: who can be asked, who wins, when to climb the chain |
 | `server/hub.js` | Live connections. Passes chat and call setup between the two people in a session |
+| `server/reach.js` | Waits until a new public link really works before showing it |
 | `server/push.js`, `public/sw.js` | Alerts on phones: sending them, and showing them on the phone |
 | `server/notify.js` | Sends escalation links by email and Slack |
 | `server/db.js` | Tables (SQLite, built into Node) and staff keys |
