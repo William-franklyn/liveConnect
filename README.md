@@ -22,8 +22,8 @@ The terminal prints two links and a QR code:
 
 To see the whole journey:
 
-1. Open the admin link, enter the PIN and choose **liveConnect** (the front desk). Turn on the availability switch.
-2. Open the admin link again in a second window as **Hotel Manager** and turn that on too.
+1. Open the admin link, enter the PIN and choose **William** (front desk). Turn on the availability switch.
+2. Open the admin link again in a second window as **Salma** (hotel manager) and turn that on too.
 3. Scan the QR code with a phone and ask for help.
 4. Do nothing there. After 20 seconds the request climbs. The steps with nobody there are skipped, so it goes straight to the manager, who sees why each step missed it.
 
@@ -54,7 +54,7 @@ Each business writes its own chain in a settings file. There can be any number o
   "name": "On-call staff",
   "seconds": 20,
   "mustAgree": true,
-  "people": [{ "id": "backup1", "name": "On-call Staff", "categories": ["room"] }]
+  "people": [{ "id": "backup1", "name": "Juma", "categories": ["room"] }]
 }
 ```
 
@@ -63,6 +63,8 @@ Each business writes its own chain in a settings file. There can be any number o
 - `categories`: topics this person covers. Leave it out for all topics.
 
 `name` at the top of the file is the brand customers see on the page and in the call. Change it to the hotel's own name to personalize it.
+
+Each person's `name` is shown to the customer on their video. Use first names only. The names here are made up for the demo.
 
 Keep each `id` the same once it is in use, because it belongs to that person's history. Restart after changing the file.
 

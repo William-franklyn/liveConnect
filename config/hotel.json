@@ -18,21 +18,21 @@
       "name": "Front desk",
       "seconds": 20,
       "people": [
-        {"id": "desk1", "name": "liveConnect"}
+        {"id": "desk1", "name": "William"}
       ]
     },
     {
       "name": "Concierge",
       "seconds": 20,
       "people": [
-        {"id": "concierge", "name": "Concierge"}
+        {"id": "concierge", "name": "Amina"}
       ]
     },
     {
       "name": "Guest relations",
       "seconds": 20,
       "people": [
-        {"id": "guest", "name": "Guest Relations"}
+        {"id": "guest", "name": "Neema"}
       ]
     },
     {
@@ -40,14 +40,14 @@
       "seconds": 20,
       "mustAgree": true,
       "people": [
-        {"id": "backup1", "name": "On-call Staff"}
+        {"id": "backup1", "name": "Juma"}
       ]
     },
     {
       "name": "Hotel manager",
       "seconds": 40,
       "people": [
-        {"id": "manager", "name": "Hotel Manager"}
+        {"id": "manager", "name": "Salma"}
       ]
     }
   ]
