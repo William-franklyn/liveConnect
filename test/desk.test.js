@@ -159,7 +159,7 @@ test('a database from the previous version is upgraded, not lost', async (t) => 
     const db = openDb(file);
     syncStaff(db, hotel);
     const desk = new Desk(db, hotel);
-    assert.equal(desk.staffByKey('my-key').name, 'Front Desk');
+    assert.equal(desk.staffByKey('my-key').name, hotel.steps[0].people[0].name);
     assert.equal(desk.request('r1').customer_name, 'Asha');
     db.close();
   }

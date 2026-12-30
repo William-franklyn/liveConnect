@@ -35,14 +35,46 @@ export class Call {
       $('chat-input').value = '';
     };
 
-    if (document.fullscreenEnabled) $('btn-full').onclick = () => $('tile-screen').requestFullscreen();
-    else $('btn-full').hidden = true;
+    this.maximizing();
     for (const id of ['remote-cam', 'remote-screen', 'local-cam']) $(id).onresize = () => this.layout();
     new ResizeObserver(() => this.layout()).observe($('stage'));
     // Keep the newest message in view when the keyboard squeezes the chat.
     new ResizeObserver(() => ($('chat-scroll').scrollTop = $('chat-scroll').scrollHeight)).observe($('chat-scroll'));
     this.followKeyboard();
     setInterval(() => this.clock(), 1000);
+  }
+
+  // Any picture can fill the whole screen: theirs, yours or a shared screen.
+  // Tap it once more to zoom in on that spot, then drag to look around.
+  maximizing() {
+    for (const tile of document.querySelectorAll('.tile')) {
+      tile.querySelector('.max-btn').onclick = () => this.maximize(tile.classList.contains('max') ? null : tile);
+      tile.querySelector('.pan').onclick = (e) => {
+        if (!tile.classList.contains('max')) return;
+        const pan = e.currentTarget;
+        const x = (e.clientX + pan.scrollLeft) / pan.scrollWidth, y = (e.clientY + pan.scrollTop) / pan.scrollHeight;
+        if (!tile.classList.toggle('zoom')) return;
+        pan.scrollLeft = x * pan.scrollWidth - pan.clientWidth / 2; // keep the tapped spot in the middle
+        pan.scrollTop = y * pan.scrollHeight - pan.clientHeight / 2;
+      };
+    }
+    // Leaving with the Escape key or the phone's back gesture must work too.
+    document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) this.maximize(null); });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') this.maximize(null); });
+  }
+  maximize(tile) {
+    for (const t of document.querySelectorAll('.tile')) {
+      const on = t === tile;
+      t.classList.toggle('max', on);
+      if (!on) t.classList.remove('zoom');
+      setIcon(t.querySelector('.max-btn'), on ? 'close' : 'full');
+      t.querySelector('.max-btn').setAttribute('aria-label', on ? 'Close full screen' : 'Full screen');
+    }
+    $('call').classList.toggle('has-max', !!tile);
+    // Also hide the browser's own bars where that is allowed. iPhone does not
+    // allow it, but the picture still fills the whole page.
+    if (tile && !document.fullscreenElement) $('call').requestFullscreen?.().catch(() => {});
+    if (!tile && document.fullscreenElement) document.exitFullscreen();
   }
 
   // A phone keyboard does two things: it shrinks the part of the page you can
@@ -77,6 +109,8 @@ export class Call {
     // Only a chat that is long enough to scroll may scroll.
     $('call').addEventListener('touchmove', (e) => {
       if (e.touches.length > 1) return;
+      // Never touch buttons: a finger that moves a little must still count as a tap.
+      if (e.target.closest('button, input, .zoom')) return;
       const chat = $('chat-scroll');
       if (chat.contains(e.target) && chat.scrollHeight > chat.clientHeight) return;
       if (e.cancelable) e.preventDefault();
@@ -119,6 +153,7 @@ export class Call {
 
   stop() {
     this.running = false;
+    this.maximize(null);
     document.body.classList.remove('in-call');
     for (const lane of LANES) { this.tracks[lane]?.stop(); this.tracks[lane] = null; }
     this.pc?.close();
@@ -212,10 +247,13 @@ export class Call {
   // ---------------- my microphone, camera and screen ----------------
   async toggle(lane) {
     if (this.tracks[lane]) return this.setTrack(lane, null);
+    if (this.asking) return; // one question at a time, so extra taps do not cancel the first
+    this.asking = true;
+    $(`btn-${lane}`).classList.add('busy'); // show at once that the tap counted
     try {
       const md = navigator.mediaDevices;
       if (!md) throw Object.assign(new Error(), { name: 'Insecure' });
-      const stream = lane === 'screen' ? await md.getDisplayMedia({ video: true })
+      const stream = lane === 'screen' ? await md.getDisplayMedia({ video: { displaySurface: 'monitor' } }) // opens on "Entire screen"
         : await md.getUserMedia(lane === 'mic' ? { audio: { echoCancellation: true, noiseSuppression: true } } : { video: { width: { ideal: 640 } } });
       const [track] = stream.getTracks();
       if (!this.running) return track.stop(); // the call ended while the browser was asking
@@ -228,6 +266,9 @@ export class Call {
         Insecure: 'Your browser needs the secure (https) link for this. Chat still works.',
       };
       this.addChat(why[err.name] || 'That could not be turned on.', 'notice');
+    } finally {
+      this.asking = false;
+      $(`btn-${lane}`).classList.remove('busy');
     }
   }
 
@@ -257,6 +298,7 @@ export class Call {
     }
     if (this.tracks.mic) $('mic-hint').hidden = true;
     $('sharing').hidden = !this.tracks.screen;
+    if (!this.tracks.cam && $('tile-self').classList.contains('max')) this.maximize(null);
     $('tile-self').hidden = !this.tracks.cam;
     $('local-cam').srcObject = this.tracks.cam ? new MediaStream([this.tracks.cam]) : null;
     this.layout();
@@ -264,7 +306,7 @@ export class Call {
   showRemote({ mic = false, cam = false, screen = false }) {
     $('remote-cam').hidden = !cam;
     $('tile-screen').hidden = !screen;
-    if (!screen && document.fullscreenElement) document.exitFullscreen();
+    if (!screen && $('tile-screen').classList.contains('max')) this.maximize(null);
     setIcon($('remote-mic'), mic ? 'mic' : 'mic-off');
     $('remote-mic').setAttribute('aria-label', mic ? 'Their microphone is on' : 'Their microphone is off');
     this.layout();
@@ -360,9 +402,11 @@ export class Call {
 
 export const icon = (name) => `<svg class="icon" aria-hidden="true"><use href="/icons.svg#${name}"></use></svg>`;
 const setIcon = (parent, name) => parent.querySelector('use').setAttribute('href', `/icons.svg#${name}`);
-export const initials = (name) => name.split(/\s+/).filter(Boolean).map((w) => w[0]).filter((c, i, all) => i === 0 || i === all.length - 1).join('').toUpperCase();
+export const initials = (name) => name.split(/\s+|(?<=[a-z])(?=[A-Z])/).filter(Boolean).map((w) => w[0]).filter((c, i, all) => i === 0 || i === all.length - 1).join('').toUpperCase();
 
 const control = (id, ic, label) => `<button type="button" class="ctl" id="${id}"><i>${icon(ic)}</i><span>${label}</span></button>`;
+
+const maxButton = `<button type="button" class="max-btn" aria-label="Full screen">${icon('full')}</button>`;
 
 // The call screen, used by both sides.
 const VIEW = `
@@ -374,16 +418,15 @@ const VIEW = `
     <p id="sharing" hidden>You are sharing your screen <button type="button" id="stop-sharing">Stop sharing</button></p>
     <div id="stage">
       <div class="tile" id="tile-screen" hidden>
-        <video id="remote-screen" autoplay playsinline muted></video>
-        <button type="button" id="btn-full" aria-label="View full screen">${icon('full')}</button>
+        <div class="pan"><video id="remote-screen" autoplay playsinline muted></video></div>${maxButton}
       </div>
       <div class="tile" id="tile-remote">
         <div id="avatar" aria-hidden="true"></div>
-        <video id="remote-cam" autoplay playsinline muted hidden></video>
+        <div class="pan"><video id="remote-cam" autoplay playsinline muted hidden></video></div>${maxButton}
         <div class="who"><span id="remote-mic" role="img">${icon('mic-off')}</span><span id="remote-label"></span></div>
       </div>
       <div class="tile" id="tile-self" hidden>
-        <video id="local-cam" autoplay playsinline muted></video>
+        <div class="pan"><video id="local-cam" autoplay playsinline muted></video></div>${maxButton}
         <div class="who">You</div>
       </div>
     </div>

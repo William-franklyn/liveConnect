@@ -169,7 +169,17 @@ body.in-call { overflow: hidden; background: var(--deep); }
 #avatar { position: absolute; inset: 0; margin: auto; width: min(120px, 42%); aspect-ratio: 1; display: grid; place-items: center; border-radius: 50%; background: #fff; color: var(--deep); font-size: clamp(16px, 8vmin, 42px); font-weight: 600; }
 .who { position: absolute; left: 10px; bottom: 10px; max-width: calc(100% - 20px); display: flex; align-items: center; gap: 6px; padding: 5px 11px; border-radius: 10px; background: #000000b0; font-size: 14px; font-weight: 500; white-space: nowrap; }
 .who .icon { width: 16px; height: 16px; }
-#btn-full { position: absolute; right: 10px; top: 10px; width: 44px; min-height: 44px; padding: 0; background: #000000b0; border: 0; color: #fff; }
+.pan { position: absolute; inset: 0; }
+.busy i { opacity: .45; }
+/* Full screen for one picture. Shown whole, so nothing at the edges is cut. */
+.has-max .call-main { position: static; }
+.tile.max { position: fixed; inset: var(--app-top) 0 auto 0 !important; width: 100% !important; height: var(--app-h) !important; z-index: 20; border-radius: 0 !important; background: #000 !important; }
+.tile.max video { object-fit: contain !important; cursor: zoom-in; }
+.tile.max .who { bottom: calc(14px + env(safe-area-inset-bottom)); }
+.tile.max .max-btn { top: calc(14px + env(safe-area-inset-top)); right: 14px; width: 52px; min-height: 52px; border-radius: 50%; }
+.tile.zoom .pan { overflow: auto; overscroll-behavior: contain; }
+.tile.zoom video { inset: 0 auto auto 0; width: 250%; height: 250%; cursor: zoom-out; }
+.max-btn { position: absolute; right: 8px; top: 8px; width: 44px; min-height: 44px; padding: 0; background: #000000b0; border: 0; color: #fff; }
 .float { position: absolute; left: 12px; right: 12px; bottom: calc(104px + env(safe-area-inset-bottom)); display: grid; justify-items: center; gap: 8px; pointer-events: none; }
 .float > * { pointer-events: auto; max-width: min(100%, 400px); padding: 10px 16px; border-radius: 14px; background: #fff; color: var(--deep); font-size: 15px; box-shadow: 0 8px 26px #0006; overflow-wrap: anywhere; }
 #chat-peek { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }

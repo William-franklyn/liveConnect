@@ -22,10 +22,10 @@ The terminal prints two links and a QR code:
 
 To see the whole journey:
 
-1. Open the admin link, enter the PIN and choose **Front Desk**. Turn on the availability switch.
+1. Open the admin link, enter the PIN and choose **liveConnect** (the front desk). Turn on the availability switch.
 2. Open the admin link again in a second window as **Hotel Manager** and turn that on too.
 3. Scan the QR code with a phone and ask for help.
-4. Do nothing as Front Desk. After 20 seconds the request climbs. The steps with nobody there are skipped, so it goes straight to the manager, who sees why each step missed it.
+4. Do nothing there. After 20 seconds the request climbs. The steps with nobody there are skipped, so it goes straight to the manager, who sees why each step missed it.
 
 `http://localhost:8080/` shows a pretend hotel website with the button on it.
 
@@ -61,6 +61,8 @@ Each business writes its own chain in a settings file. There can be any number o
 - `seconds`: how long this step has before the next one is asked too.
 - `mustAgree`: people here are only asked after they agree to be on call.
 - `categories`: topics this person covers. Leave it out for all topics.
+
+`name` at the top of the file is the brand customers see on the page and in the call. Change it to the hotel's own name to personalize it.
 
 Keep each `id` the same once it is in use, because it belongs to that person's history. Restart after changing the file.
 

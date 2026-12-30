@@ -1,6 +1,6 @@
 {
   "id": "demo-hotel",
-  "name": "Demo Hotel",
+  "name": "liveConnect",
   "referenceLabel": "Booking reference",
   "demo": {
     "title": "Welcome to Demo Hotel",
@@ -18,7 +18,7 @@
       "name": "Front desk",
       "seconds": 20,
       "people": [
-        {"id": "desk1", "name": "Front Desk"}
+        {"id": "desk1", "name": "liveConnect"}
       ]
     },
     {

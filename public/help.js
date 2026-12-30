@@ -75,7 +75,7 @@ function update(s) {
     show('wait');
     $('retry').hidden = true;
     if (helper) waitingSince = Date.now();
-    $('wait-text').textContent = helper ? `${helper} lost connection. Finding someone else` : 'Finding you a person';
+    $('wait-text').textContent = helper ? 'They lost connection. Finding someone else' : 'Finding you a person';
     $('wait-more').textContent = 'Keep this page open. We will connect you the moment someone accepts.';
     drawRoute(s.steps);
     helper = null;
@@ -89,7 +89,7 @@ function update(s) {
   } else if (s.state === 'accepted' || s.state === 'active') {
     show('call');
     call.start(s.iceServers);
-    call.setPeer(s.helper, s.helperOnline);
+    call.setPeer(org.name, s.helperOnline); // the brand from the settings file
     helper = s.helper;
   } else over(s.state === 'cancelled' ? 'Your request was cancelled' : 'Session ended. Thank you for getting in touch');
 }
