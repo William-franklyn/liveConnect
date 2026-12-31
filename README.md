@@ -86,7 +86,7 @@ sequenceDiagram
 You need [Node.js](https://nodejs.org) 22.13 or newer.
 
 ```bash
-git clone -b routing-mvp https://github.com/William-franklyn/liveConnect.git
+git clone https://github.com/William-franklyn/liveConnect.git
 cd liveConnect
 npm install
 npm start
@@ -96,7 +96,7 @@ npm start
 2. Scan the QR code with your phone and ask for help.
 3. Press **Accept** on the laptop. You are connected.
 
-To let people join from anywhere and to get alerts on phones, start with `npm start -- --online`. The [guide](https://github.com/William-franklyn/liveConnect/blob/routing-mvp/docs/GUIDE.md) explains every option, phone alerts, email, Slack and how to write your own chain.
+To let people join from anywhere and to get alerts on phones, start with `npm start -- --online`. The [guide](docs/GUIDE.md) explains every option, phone alerts, email, Slack and how to write your own chain.
 
 ## How it is built
 
