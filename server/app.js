@@ -17,6 +17,10 @@ import { RateLimit, clientIp, isLocal, pinOk } from './safety.js';
 
 const PUBLIC = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.webp': 'image/webp', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
+// Change this date whenever the terms in public/help.html change. Every request
+// saves which version the customer agreed to.
+const TERMS = '2026-12-30';
+
 const PAGES = { '/': 'index.html', '/help': 'help.html', '/admin': 'staff.html', '/staff': 'staff.html', '/join': 'staff.html', '/app': 'staff.html', '/activity': 'activity.html' };
 const HEADERS = {
   'cache-control': 'no-cache',
@@ -49,7 +53,7 @@ export function createApp({ org, dbFile, newKeys = false, tls = null, iceServers
 
   const handler = async (req, res) => {
     const { pathname } = new URL(req.url, 'http://x');
-    if (req.method === 'GET' && pathname === '/api/config') return json(res, 200, { name: org.name, referenceLabel: org.referenceLabel, demo: org.demo, categories: org.categories, customerUrl, appUrl: isPublic ? `${origin()}/app` : '', pushKey: pusher.publicKey, linkNote });
+    if (req.method === 'GET' && pathname === '/api/config') return json(res, 200, { name: org.name, referenceLabel: org.referenceLabel, demo: org.demo, categories: org.categories, customerUrl, appUrl: isPublic ? `${origin()}/app` : '', pushKey: pusher.publicKey, linkNote, terms: TERMS });
     if (req.method === 'GET' && (pathname === '/qr.svg' || pathname === '/qr-app.svg') && customerUrl) {
       res.writeHead(200, { ...HEADERS, 'content-type': 'image/svg+xml' });
       return res.end(await QRCode.toString(pathname === '/qr-app.svg' ? `${origin()}/app` : customerUrl, { type: 'svg', margin: 2 }));
@@ -90,6 +94,8 @@ export function createApp({ org, dbFile, newKeys = false, tls = null, iceServers
       } catch {
         return json(res, 400, { error: 'That request could not be read.' });
       }
+      // The page asks first, but the server must not take the page's word for it.
+      if (body?.agreed !== TERMS) return json(res, 400, { error: 'Please agree to the terms first. Refresh the page to see them.' });
       if (!newRequests.allow(clientIp(req))) return json(res, 429, { error: 'Too many requests from this connection. Please wait a few minutes.' });
       try {
         return json(res, 201, desk.create(body ?? {}));

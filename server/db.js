@@ -36,6 +36,7 @@ CREATE TABLE IF NOT EXISTS requests (
   assigned_to   TEXT,
   held_by       TEXT,                         -- whose line this customer is in
   held_at       INTEGER,
+  agreed_terms  TEXT,                         -- which version of the terms the customer agreed to
   resolved      INTEGER,                      -- 1 yes, 0 no, NULL not recorded
   created_at    INTEGER NOT NULL,
   accepted_at   INTEGER,
@@ -109,7 +110,7 @@ export function openDb(file) {
   db.exec('PRAGMA journal_mode = WAL;');
   upgrade(db);
   db.exec(SCHEMA);
-  addLines(db);
+  addColumns(db);
   db.exec('PRAGMA user_version = 2;');
   return db;
 }
@@ -117,10 +118,12 @@ export function openDb(file) {
 // Version 1 only knew "primary" and "backup". This reshapes an existing file
 // for the step chain and keeps its history and sign-in keys. syncStaff() then
 // puts everyone on the right step.
-// Older databases do not know lines yet.
-function addLines(db) {
-  if (db.prepare("SELECT 1 FROM pragma_table_info('requests') WHERE name = 'held_by'").get()) return;
-  db.exec('ALTER TABLE requests ADD COLUMN held_by TEXT; ALTER TABLE requests ADD COLUMN held_at INTEGER;');
+// Older databases miss the newest columns.
+function addColumns(db) {
+  const have = new Set(db.prepare("SELECT name FROM pragma_table_info('requests')").all().map((c) => c.name));
+  for (const [name, type] of [['held_by', 'TEXT'], ['held_at', 'INTEGER'], ['agreed_terms', 'TEXT']]) {
+    if (!have.has(name)) db.exec(`ALTER TABLE requests ADD COLUMN ${name} ${type}`);
+  }
 }
 
 function upgrade(db) {

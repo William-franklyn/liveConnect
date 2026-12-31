@@ -7,6 +7,8 @@
 // "lanes" (mic, camera, screen) are agreed once at the start, empty. Turning
 // something on just drops a track into its lane with replaceTrack().
 
+import { Captioner, canCaption } from '/captions.js';
+
 const LANES = ['mic', 'cam', 'screen'];
 const $ = (id) => document.getElementById(id);
 
@@ -35,6 +37,17 @@ export class Call {
       $('chat-input').value = '';
     };
 
+    this.captioner = new Captioner({
+      onText: (c) => this.send({ type: 'caption', ...c }),
+      onFail: () => { this.able = false; this.send({ type: 'caption_able', able: false }); this.addChat('Live captions stopped working. The call goes on.', 'notice'); },
+    });
+    this.able = canCaption();
+    $('btn-cc').onclick = () => {
+      const c = this.captions;
+      if (!c?.possible) return this.addChat('Live captions need one of you to be on a computer with Chrome or Edge.', 'notice');
+      if (this.isStaff && c.offByCustomer) return this.addChat('The customer switched captions off.', 'notice');
+      this.send({ type: 'captions', on: !c.on });
+    };
     this.maximizing();
     for (const id of ['remote-cam', 'remote-screen', 'local-cam']) $(id).onresize = () => this.layout();
     new ResizeObserver(() => this.layout()).observe($('stage'));
@@ -143,17 +156,24 @@ export class Call {
     this.showRemote({});
     this.paint();
     this.status('Connecting');
+    this.toldCaptions = null;
+    this.remoteMic = false;
+    this.send({ type: 'caption_able', able: this.able });
     this.send({ type: 'ready' });
   }
 
   // Our link to the server dropped and came back. The call itself usually
   // survives that, because it does not go through the server.
   relinked() {
+    if (this.running) this.send({ type: 'caption_able', able: this.able });
     if (this.running && this.pc?.connectionState !== 'connected') this.send({ type: 'ready' });
   }
 
   stop() {
     this.running = false;
+    this.captions = null;
+    this.captioner.stopAll();
+    for (const id of ['cap-me', 'cap-them']) $(id).hidden = true;
     this.maximize(null);
     document.body.classList.remove('in-call');
     for (const lane of LANES) { this.tracks[lane]?.stop(); this.tracks[lane] = null; }
@@ -180,6 +200,7 @@ export class Call {
     if (!this.running) return;
     try {
       if (msg.type === 'chat') this.addChat(msg.text, msg.mine ? 'mine' : 'theirs');
+      else if (msg.type === 'caption') this.showCaption(msg);
       else if (msg.type === 'history') this.showHistory(msg.items);
       else if (msg.type === 'notice') this.addChat(msg.text, 'notice');
       else if (msg.type === 'media') this.showRemote(msg);
@@ -240,6 +261,7 @@ export class Call {
     pc.ontrack = (e) => {
       const el = [$('remote-audio'), $('remote-cam'), $('remote-screen')][pc.getTransceivers().indexOf(e.transceiver)];
       el.srcObject = new MediaStream([e.track]);
+      if (el.id === 'remote-audio') { this.remoteVoice = e.track; this.feedCaptions(); }
       el.play().catch(() => { if (el.id === 'remote-audio') $('btn-unmute').hidden = false; });
     };
     pc.onconnectionstatechange = () => {
@@ -293,6 +315,7 @@ export class Call {
     if (sender) await sender.replaceTrack(track);
     this.tellMedia();
     this.paint();
+    this.feedCaptions();
   }
 
   tellMedia() {
@@ -317,7 +340,39 @@ export class Call {
     $('local-cam').srcObject = this.tracks.cam ? new MediaStream([this.tracks.cam]) : null;
     this.layout();
   }
+  // ---------------- live captions ----------------
+  // Called on every state update from the server.
+  setCaptions(c) {
+    this.captions = c;
+    const on = c?.on && c.possible;
+    $('btn-cc').textContent = !c?.possible ? 'No captions' : on ? 'Captions on' : 'Captions off';
+    $('btn-cc').setAttribute('aria-pressed', !!on);
+    if (on !== this.toldCaptions && c?.possible) {
+      if (on) this.addChat('Live captions are on. What you both say appears as text. Tap "Captions on" at the top to switch them off.', 'notice');
+      else if (this.toldCaptions) this.addChat('Live captions are off.', 'notice');
+      this.toldCaptions = on;
+    }
+    if (!on) for (const id of ['cap-me', 'cap-them']) $(id).hidden = true;
+    this.feedCaptions();
+  }
+  feedCaptions() {
+    if (!this.running || !this.captions?.write) return this.captioner.stopAll();
+    this.captioner.update({ me: this.tracks.mic, them: this.remoteMic ? this.remoteVoice : null }, this.captions.language);
+  }
+  showCaption({ mine, text, final }) {
+    if (!this.captions?.on) return;
+    const line = $(mine ? 'cap-me' : 'cap-them');
+    line.querySelector('b').textContent = mine ? 'You' : $('remote-label').textContent;
+    line.querySelector('span').textContent = text.length > 160 ? `… ${text.slice(-160).replace(/^\S*\s/, '')}` : text;
+    line.hidden = false;
+    clearTimeout(line.timer);
+    line.timer = setTimeout(() => (line.hidden = true), final ? 5000 : 9000);
+    if (final) this.addChat(text, mine ? 'mine' : 'theirs', { spoken: true });
+  }
+
   showRemote({ mic = false, cam = false, screen = false }) {
+    this.remoteMic = mic;
+    this.feedCaptions();
     $('remote-cam').hidden = !cam;
     $('tile-screen').hidden = !screen;
     if (!screen && $('tile-screen').classList.contains('max')) this.maximize(null);
@@ -397,15 +452,15 @@ export class Call {
     this.unread = 0;
     $('unread').hidden = $('chat-peek').hidden = true;
   }
-  addChat(text, who, { at = Date.now(), name = null } = {}) {
+  addChat(text, who, { at = Date.now(), name = null, spoken = false } = {}) {
     const p = document.createElement('p');
-    const author = `${who}${name || ''}`;
-    p.className = `${who}${author === this.lastFrom ? ' same' : ''}`;
+    const author = `${who}${name || ''}${spoken ? ':spoken' : ''}`;
+    p.className = `${who}${spoken ? ' spoken' : ''}${author === this.lastFrom ? ' same' : ''}`;
     p.textContent = text; // textContent, never innerHTML: chat can't inject code
     if (who !== 'notice') {
       $('chat-empty').hidden = true;
       const t = document.createElement('time');
-      t.textContent = new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+      t.textContent = (spoken ? 'Said ' : '') + new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
       p.append(t);
     }
     if (name && author !== this.lastFrom) {
@@ -416,7 +471,7 @@ export class Call {
     this.lastFrom = author;
     $('chat-log').append(p);
     $('chat-scroll').scrollTop = $('chat-scroll').scrollHeight;
-    if (!this.chatOpen && who !== 'mine') {
+    if (!this.chatOpen && who !== 'mine' && !spoken) {
       if (who === 'theirs') $('unread').textContent = ++this.unread;
       $('unread').hidden = !this.unread;
       $('chat-peek').textContent = text;
@@ -440,6 +495,7 @@ const VIEW = `
   <div class="call-main">
     <div class="call-top">
       <div><strong id="brand"></strong><span id="call-status" role="status"></span></div>
+      <button type="button" id="btn-cc" aria-pressed="false">Captions</button>
       <span id="call-time"></span>
     </div>
     <p id="sharing" hidden>You are sharing your screen <button type="button" id="stop-sharing">Stop sharing</button></p>
@@ -461,6 +517,7 @@ const VIEW = `
     </div>
     <audio id="remote-audio" autoplay></audio>
     <div class="float">
+      <div id="captions"><p id="cap-them" hidden><b></b><span></span></p><p id="cap-me" hidden><b></b><span></span></p></div>
       <button type="button" id="btn-unmute" hidden>${icon('sound')} Tap to hear them</button>
       <p id="chat-peek" hidden></p>
       <p id="mic-hint">Your microphone is off. Tap Unmute to talk.</p>

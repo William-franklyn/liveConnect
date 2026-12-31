@@ -129,6 +129,16 @@ The phone rings every 4 seconds until someone accepts. It also stops when you de
 
 After that every start gives the same address. Phones and customers do not need Tailscale. The laptop must stay on, so a real business needs a proper server. If you have another permanent address, use `npm start -- --url https://...`.
 
+## Terms and live captions
+
+Customers see the terms first and press **I agree, continue** to reach the form. The text is in `public/help.html`. When you change it, also change the date in `TERMS` in `server/app.js`, because every request saves which version the customer agreed to. Have a lawyer read the terms before real use.
+
+During a call, what both people say appears as text, with the right name, on screen and in the chat. **Captions on** at the top switches it off or on.
+
+- One person must be on a **computer with Chrome or Edge**, version 135 or newer. That computer writes down both voices, so a person on a phone sees captions too. With two phones there are no captions.
+- The language is English (US). Add `"captionLanguage": "sw-TZ"` at the top of the settings file for Swahili, or any other language code Chrome knows.
+- It is free, but the sound goes to Google or Microsoft to be turned into text.
+
 ## Activity: which rings were slow or missed
 
 `http://localhost:8080/activity` is for the owner or manager. It never makes a sound. It shows who is waiting right now, how long every ring took, who answered, who it rang for without an answer, and totals per person. A ring that waits 40 seconds or more is marked in red. Change `slowSeconds` in the settings file to use another limit. Customer names and messages are not shown.
@@ -149,6 +159,7 @@ It uses the admin PIN and only opens on the laptop or its Wi-Fi.
 | `server/db.js` | Tables (SQLite, built into Node) and staff keys |
 | `server/app.js` | Serves pages and the small API |
 | `server/safety.js` | Card number hiding, rate limits, visitor address |
+| `public/captions.js` | Live captions: listens to each voice separately and restarts after a silence |
 | `public/call.js` | The WebRTC call, shared by both sides |
 | `public/help.js`, `public/staff.js` | Customer page and staff dashboard |
 | `public/backdrop.js` | The city photos. Change `MINUTES` to set how often they change |

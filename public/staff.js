@@ -188,6 +188,7 @@ function update(s) {
     call.setPeer(brand, session.customer, session.customerOnline);
     if (sessionId && sessionId !== session.id) call.stop();
     call.start(s.iceServers);
+    call.setCaptions(s.captions);
     sessionId = session.id;
     drawEscalation();
   } else if (sessionId) {
@@ -400,7 +401,7 @@ function showJoin(m, login) {
   const live = m.state === 'open' || m.state === 'ready';
   const [title, text] = {
     open: [`${m.from} needs your help`, `They are in a call with a customer. Topic: ${m.category}.`],
-    ready: ['You are next', `${m.from} will bring you into the call in a moment. The customer cannot see or hear you yet.`],
+    ready: ['You are next', `${m.from} will bring you into the call in a moment. The customer cannot see or hear you yet. The call may have live captions.`],
     taken: ['Someone is already helping', 'Thank you for answering. You can close this page.'],
     over: ['This is no longer needed', 'The call has ended or the link has expired. You can close this page.'],
     elsewhere: ['Open in another tab', 'This invitation is open in another tab.'],

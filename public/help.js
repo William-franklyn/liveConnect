@@ -4,7 +4,7 @@ import { Call, connect, readJson } from '/call.js';
 const $ = (id) => document.getElementById(id);
 const show = (id) => {
   if ($(id).hidden) scrollTo(0, 0); // a new screen starts at the top
-  for (const s of ['ask', 'wait', 'call', 'done']) $(s).hidden = s !== id;
+  for (const s of ['terms', 'ask', 'wait', 'call', 'done']) $(s).hidden = s !== id;
   $('page').hidden = id === 'call';
 };
 const STATUS = {
@@ -50,7 +50,7 @@ $('ask-form').onsubmit = async (e) => {
   try {
     const res = await fetch('/api/requests', {
       method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ category: $('ask-form').elements.category.value, description: $('description').value, name: $('name').value, bookingRef: $('booking').value }),
+      body: JSON.stringify({ category: $('ask-form').elements.category.value, description: $('description').value, name: $('name').value, bookingRef: $('booking').value, agreed: org.terms }),
     });
     const body = await readJson(res);
     if (!res.ok) throw new Error(body.error);
@@ -101,6 +101,7 @@ function update(s) {
     const swapped = helperId && helperId !== s.helperId;
     helperId = s.helperId;
     call.start(s.iceServers);
+    call.setCaptions(s.captions);
     call.setPeer(org.name, s.helper, s.helperOnline);
     if (swapped) call.swap(s.helper);
     helper = s.helper;
@@ -160,4 +161,5 @@ $('again').onclick = () => { show('ask'); availability(); };
 
 const saved = sessionStorage.getItem('request');
 if (saved) begin(saved);
-else { show('ask'); availability(); }
+else show('terms'); // everyone agrees first, every time they open the link
+$('agree').onclick = () => { show('ask'); availability(); };

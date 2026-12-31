@@ -28,6 +28,7 @@ export class Hub {
     this.staff = new Map(); // staff id -> socket
     this.invited = new Map(); // invite token hash -> socket of someone who opened a link
     this.links = new Map(); // invite token hash -> its address, for the Copy button. Only in memory.
+    this.captions = new Map(); // request id -> who switched captions off: { staff, customer }
     this.history = new Map(); // request id -> chat so far. Only in memory, gone when the session ends.
     this.notify = notify;
     this.pusher = pusher;
@@ -96,10 +97,12 @@ export class Hub {
     map.get(id)?.close(REPLACED, 'Opened somewhere else');
     map.set(id, ws);
     const chatLimit = new RateLimit(10, 5000);
+    const captionLimit = new RateLimit(60, 5000);
     ws.on('message', (raw) => {
       const msg = parse(raw);
       if (!msg || map.get(id) !== ws) return;
       if (msg.type === 'chat' && !chatLimit.allow('x')) return send(ws, { type: 'notice', text: 'Too many messages. Wait a few seconds.' });
+      if (msg.type === 'caption' && !captionLimit.allow('x')) return;
       handle(msg);
     });
     ws.on('close', () => {
@@ -253,16 +256,50 @@ export class Hub {
 
   // The chat as one person should see it. Staff see their own side on the right.
   chatFor(requestId, staffId) {
-    return (this.history.get(requestId) || []).map((h) => ({ text: h.text, at: h.at, mine: staffId ? !!h.by : !h.by, name: h.by && h.by !== staffId ? h.name : null }));
+    return (this.history.get(requestId) || []).map((h) => ({ text: h.text, at: h.at, spoken: !!h.spoken, mine: staffId ? !!h.by : !h.by, name: h.by && h.by !== staffId ? h.name : null }));
+  }
+
+  // ---------------- live captions ----------------
+  // One computer in the call writes down both voices. Staff first, because they
+  // are more often on a computer. Nobody can do it from a phone.
+  captionState(req) {
+    const off = this.captions.get(req.id) || {};
+    const staff = this.staff.get(req.assigned_to), customer = this.customers.get(req.id);
+    const writer = staff?.canCaption ? staff : customer?.canCaption ? customer : null;
+    return { on: !off.staff && !off.customer, offByCustomer: !!off.customer, writer };
+  }
+  captionView(req, ws) {
+    const { on, offByCustomer, writer } = this.captionState(req);
+    return { on, offByCustomer, possible: !!writer, write: on && writer === ws, language: this.desk.org.captionLanguage || 'en-US' };
+  }
+  caption(msg, from, to, req, staffId) {
+    const { on, writer } = this.captionState(req);
+    if (!on || writer !== from || !['me', 'them'].includes(msg.who)) return;
+    const text = maskCards(String(msg.text || '').trim()).slice(0, 600);
+    if (!text) return;
+    const byStaff = (msg.who === 'me') === !!staffId;
+    if (msg.final) this.remember(req.id, { by: byStaff ? req.assigned_to : null, name: byStaff ? this.desk.staff(req.assigned_to).name : null, text, spoken: true });
+    const out = { type: 'caption', text, final: !!msg.final };
+    send(from, { ...out, mine: msg.who === 'me' });
+    send(to, { ...out, mine: msg.who === 'them' });
+  }
+  remember(requestId, item) {
+    this.history.set(requestId, [...(this.history.get(requestId) || []), { ...item, at: Date.now() }].slice(-600));
   }
 
   pass(msg, from, to, req, staffId) {
+    if (msg.type === 'caption') return this.caption(msg, from, to, req, staffId);
+    if (msg.type === 'caption_able') { from.canCaption = msg.able === true; return this.push(); }
+    if (msg.type === 'captions') {
+      // Each side has its own switch, so staff cannot undo a customer's "off".
+      this.captions.set(req.id, { ...this.captions.get(req.id), [staffId ? 'staff' : 'customer']: msg.on !== true });
+      return this.push();
+    }
     if (msg.type === 'chat') {
       const text = maskCards(String(msg.text || '').trim()).slice(0, 1000);
       if (!text) return;
       if (to?.readyState !== WebSocket.OPEN) return send(from, { type: 'notice', text: 'Not sent: the other person is reconnecting.' });
-      const log = this.history.get(req.id) || [];
-      this.history.set(req.id, [...log, { by: staffId, name: staffId ? this.desk.staff(staffId).name : null, text, at: Date.now() }].slice(-300));
+      this.remember(req.id, { by: staffId, name: staffId ? this.desk.staff(staffId).name : null, text });
       send(to, { type: 'chat', text });
       send(from, { type: 'chat', text, mine: true }); // echo = it really was sent
     } else if (msg.type === 'ready') send(to, { type: 'peer_ready' });
@@ -286,6 +323,7 @@ export class Hub {
         helperId: inSession(r) ? r.assigned_to : null,
         helperOnline: inSession(r) && this.staff.has(r.assigned_to),
         iceServers: inSession(r) ? this.iceServers : [],
+        captions: inSession(r) ? this.captionView(r, ws) : null,
       });
     }
     for (const [id, ws] of this.staff) {
@@ -314,6 +352,7 @@ export class Hub {
           handover: this.desk.handoverNote(id), escalation: this.escalationView(mine.id),
         } : null,
         iceServers: mine ? this.iceServers : [],
+        captions: mine ? this.captionView(mine, ws) : null,
         helpers: mine && me.step !== BY_LINK ? {
           people: (this.desk.org.escalation?.people || []).map((p) => ({ name: p.name, label: p.label || '', email: !!p.email && !!this.notify.hasEmail })),
           slack: !!this.desk.org.escalation && !!this.notify.hasSlack,
@@ -382,6 +421,7 @@ export class Hub {
       } else this.missing.delete(`e:${e.id}`);
     }
     for (const id of this.closing) if (!open.some((r) => r.id === id)) this.closing.delete(id);
+    for (const id of this.captions.keys()) if (!open.some((r) => r.id === id)) this.captions.delete(id);
     for (const id of this.history.keys()) if (!open.some((r) => r.id === id)) this.history.delete(id);
     if (waiting) this.desk.route(now);
     if (waiting || held || this.rung.size) this.ring(now);

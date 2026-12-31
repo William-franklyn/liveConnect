@@ -175,15 +175,15 @@ export class Desk {
   }
 
   // ---------------- customer actions ----------------
-  create({ name, category, description, bookingRef } = {}, now = Date.now()) {
+  create({ name, category, description, bookingRef, agreed } = {}, now = Date.now()) {
     if (!Object.hasOwn(this.org.categories, category)) throw new Error('Please choose what you need help with.');
     const id = crypto.randomUUID();
     const token = newSecret(); // proves "I am the person who made this request"
     this.db.prepare(`INSERT INTO requests
-      (id, org_id, token_hash, customer_name, category, description, booking_ref, state, step, step_deadline, created_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, 'routing', 0, ?, ?)`)
+      (id, org_id, token_hash, customer_name, category, description, booking_ref, state, step, step_deadline, created_at, agreed_terms)
+      VALUES (?, ?, ?, ?, ?, ?, ?, 'routing', 0, ?, ?, ?)`)
       .run(id, this.org.id, hash(token), clip(name, 40) || 'Customer', category, clip(description, 500), clip(bookingRef, 40),
-        this.deadline(0, now), now);
+        this.deadline(0, now), now, agreed ? clip(agreed, 20) : null);
     this.log('request.created', { requestId: id, detail: category, now });
     this.route(now);
     return { id, token };

@@ -245,7 +245,8 @@ async function start(t, opts = {}) {
     ws.tell(hello);
     return ws;
   };
-  const post = (body) => fetch(`http://${base}/api/requests`, { method: 'POST', body: JSON.stringify(body) });
+  const { terms } = await (await fetch(`http://${base}/api/config`)).json();
+  const post = (body) => fetch(`http://${base}/api/requests`, { method: 'POST', body: JSON.stringify({ agreed: terms, ...body }) });
   const staff = async (id) => {
     const ws = await socket({ staffKey: app.issuedKeys.find((k) => k.id === id).key });
     ws.tell({ type: 'status', status: 'available' });
@@ -845,4 +846,66 @@ test('picked up: someone who declined is left alone', async (t) => {
   await two.until((m) => m.session);
   await wait(80);
   assert.ok(!alerts.some((a) => /picked/.test(a.title)) && !phone.got.some((m) => m.type === 'toast'));
+});
+
+// ---------------- terms and live captions ----------------
+test('terms: no request without agreeing to the current version, and the version is saved', async (t) => {
+  const { app, post } = await start(t);
+  for (const agreed of [null, true, '2020-01-01']) assert.equal((await post({ ...ask, agreed })).status, 400);
+  const { id } = await (await post(ask)).json();
+  assert.match(app.desk.request(id).agreed_terms, /^\d{4}-\d\d-\d\d$/);
+});
+
+async function talking(t) {
+  const s = await start(t);
+  const a = await s.staff('desk1');
+  const c = await s.customer();
+  await a.until((m) => m.offers?.length);
+  a.tell({ type: 'accept', id: c.id });
+  await a.until((m) => m.session);
+  await c.until((m) => m.state === 'accepted');
+  return { ...s, a, c, view: (w) => w.got.findLast((m) => m.type === 'state').captions };
+}
+
+test('captions: one computer writes both voices, with the right names, and they stay in the chat', async (t) => {
+  const { app, a, c, view, socket } = await talking(t);
+  assert.equal(view(a).possible, false, 'two phones: no captions, and we say so');
+  c.tell({ type: 'caption', who: 'me', text: 'too early', final: true });
+  c.tell({ type: 'caption_able', able: true });
+  await c.until((m) => m.captions?.write);
+  a.tell({ type: 'caption_able', able: true });
+  await a.until((m) => m.captions?.write);
+  await wait(30);
+  assert.equal(view(c).write, false, 'staff first, never both at once');
+  c.tell({ type: 'caption', who: 'them', text: 'I promise a refund', final: true });
+  a.tell({ type: 'caption', who: 'them', text: 'my card is 4242 4242 4242 4242', final: true });
+  a.tell({ type: 'caption', who: 'me', text: 'let me', final: false });
+  a.tell({ type: 'caption', who: 'me', text: 'let me look', final: true });
+  await c.until((m) => m.text === 'let me look');
+  const caps = c.got.filter((m) => m.type === 'caption');
+  assert.deepEqual(caps.map((m) => [m.mine, m.final]), [[true, true], [false, false], [false, true]]);
+  assert.match(caps[0].text, /card number removed/);
+  const again = await socket({ requestToken: c.token });
+  const { items } = await again.until((m) => m.type === 'history');
+  assert.deepEqual(items.map((i) => [i.mine, i.spoken, i.name]), [[true, true, null], [false, true, 'Front Desk 1']], 'only finished sentences, nothing made up');
+  a.tell({ type: 'end', resolved: true });
+  await again.until((m) => m.state === 'completed');
+  await wait(60);
+  assert.equal(app.hub.history.size, 0, 'deleted with the session');
+});
+
+test('captions: staff cannot undo a customer who switched them off', async (t) => {
+  const { a, c, view } = await talking(t);
+  a.tell({ type: 'caption_able', able: true });
+  await a.until((m) => m.captions?.write);
+  c.tell({ type: 'captions', on: false });
+  await a.until((m) => m.captions?.offByCustomer);
+  a.tell({ type: 'captions', on: true });
+  a.tell({ type: 'caption', who: 'them', text: 'secret', final: true });
+  await wait(60);
+  assert.equal(view(a).on, false);
+  assert.ok(!c.got.some((m) => m.type === 'caption'));
+  c.tell({ type: 'captions', on: true });
+  await wait(60);
+  assert.equal(view(a).write, true);
 });

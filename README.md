@@ -79,7 +79,7 @@ sequenceDiagram
 | Works in the browser, on any phone | Phone rings until someone accepts, even with the app closed | Silent Activity page |
 | Chat, voice, video, screen sharing from a computer | Accept, Decline or Hold for me | Alert when nobody answers in 40 seconds |
 | Sees who is being asked and their place in line | Escalate to a specialist with a private note | Rings answered and missed, per person |
-| Mic and camera stay off until they turn them on | Installs on the home screen, no app store | Own chain, names, topics and times |
+| Live captions of the call, with an off switch | Installs on the home screen, no app store | Own chain, names, topics and times |
 
 ## Try it
 
@@ -149,7 +149,10 @@ Made with plain JavaScript, Node.js, WebSockets, WebRTC, Web Push and SQLite. No
 
 ## Privacy
 
-- Nothing is recorded. Chat is deleted when the session ends.
+- Customers agree to short, plain terms before they can ask for help. Every request saves which version.
+- No sound or video is saved. Chat and captions are deleted when the session ends.
+- For live captions, the browser sends the sound to Google (Chrome) or Microsoft (Edge). Anyone in the call can switch captions off, and staff cannot undo a customer's choice.
+- Mic, camera and screen stay off until each person turns them on.
 - Staff see only the topic and the waiting time until they accept.
 - liveConnect never puts the customer's name in phone alerts, emails or Slack messages.
 - Anything that looks like a card number is hidden.
@@ -160,13 +163,15 @@ Made with plain JavaScript, Node.js, WebSockets, WebRTC, Web Push and SQLite. No
 - The admin PIN is `0000` and everyone can read it here. It is refused from the internet, but real staff accounts must replace it before real use.
 - Customer identity is not checked, and stored requests are not deleted automatically yet.
 - One server runs one company at a time.
+- The terms are a plain-language draft, not checked by a lawyer.
+- Captions need one person in the call to be on a computer with Chrome or Edge 135 or newer. They can contain mistakes.
 - Phones cannot share their screen from a browser, and alerts cannot ring through silent mode. Both need a real app.
 
 ## Next
 
 - Personal sign-in for every staff member
 - One system for many companies
-- Live transcription, only with the customer's permission
+- An AI summary after the call, only with the customer's permission
 
 ## Credits
 

@@ -383,3 +383,19 @@ dialog form { display: grid; gap: 10px; margin-top: 20px; }
 #line-bar { flex: none; display: flex; align-items: center; gap: 10px; margin-bottom: 10px; padding: 7px 7px 7px 16px; min-height: 52px; border-radius: 14px; background: #fff; color: #000; font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
 #line-bar span { flex: 1; min-width: 0; }
 #line-bar button { flex: none; min-height: 38px; padding: 0 14px; font-size: 14px; background: #000; border-color: #000; color: #fff; }
+
+/* ---------- terms ---------- */
+.guest #terms { margin-top: 24px; }
+#terms ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 14px; }
+#terms li { padding-left: 16px; border-left: 3px solid #000; line-height: 1.45; }
+@media (max-width: 899px) { .guest #terms { margin-top: 14px; } }
+
+/* ---------- live captions ---------- */
+.call-top > div { flex: 1; }
+#btn-cc { flex: none; min-height: 34px; padding: 0 12px; border-radius: 17px; font-size: 13px; background: #000000a6; border-color: #ffffff59; color: #fff; }
+#btn-cc[aria-pressed="true"] { background: #fff; border-color: #fff; color: #000; }
+#captions { display: grid; gap: 6px; justify-items: center; max-width: min(100%, 760px); padding: 0; background: none; box-shadow: none; pointer-events: none; }
+#captions p { max-width: 100%; margin: 0; padding: 8px 14px; border-radius: 12px; background: #000000d9; color: #fff; font-size: 17px; line-height: 1.4; overflow-wrap: anywhere; }
+#captions b { margin-right: 8px; font-weight: 650; color: #bdbdbd; }
+#chat-log .spoken { background: none; box-shadow: inset 0 0 0 1px #d4d4d4; color: #000; }
+#staff-terms { margin: 0; }
