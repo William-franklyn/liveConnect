@@ -195,6 +195,19 @@ During a call, what both people say appears as text, with the right name, on scr
 - Each voice is written down in the language that person chose in the language menu.
 - It is free, but the sound goes to Google or Microsoft to be turned into text.
 
+## Follow-ups: keep me posted, schedule a call
+
+Some problems take longer than one call. When you end a call, choose **It needs more time**. The customer's screen then offers two things. It also appears after other calls, and when nobody could answer. Leaving an email is always their choice.
+
+- **Keep me posted:** they leave an email. It appears under **Follow-ups** on the dashboard of the person who took the call. Write a short note and press **Send**. The email holds your note and a link. The link opens a page with your photo, your note and two buttons: **It works, thank you** and **Still not fixed, talk to Amina**. The first one marks the request as solved.
+- **Schedule a call:** they choose a time and get a link by email. The call stands in your Follow-ups, and five minutes before, your dashboard and your phone tell you. Press **Call now** to email them that you are ready.
+
+Whoever opens a link rings for the person they already know. After one minute without an answer, or if that person is away, it rings for everyone. They do not have to explain anything again.
+
+Customers only get emails they asked for: the booked time, your news, or your invitation. Everything is in their language and their time zone. Email addresses are deleted 30 days after the follow-up is closed, or after 90 days if nobody ever answered it.
+
+The emails need the same setup as escalation emails below. Without it, press **Copy link** and write to them yourself. Links only work outside your Wi-Fi when liveConnect runs with a public address, and the free address changes at every restart unless you use Tailscale, so older links stop working.
+
 ## Blocking someone
 
 In a call, open the three-dot menu at the top and press **Block this person**. It is kept away from **End** on purpose, and asks once more first. The call ends. That browser cannot start a request for 30 days, and anything else it had waiting stops. The person is not told.
@@ -222,6 +235,7 @@ It uses the admin PIN and only opens on the laptop or its Wi-Fi.
 | `server/reach.js` | Waits until a new public link really works before showing it |
 | `server/push.js`, `public/sw.js` | Alerts on phones: sending them, and showing them on the phone |
 | `public/summary.js` | Writes the escalation note from the chat, inside Chrome |
+| `server/later.js` | Follow-ups: promises after a call and the customer's link |
 | `server/notify.js` | Sends escalation links by email and Slack |
 | `server/db.js` | Tables (SQLite, built into Node) and staff keys |
 | `server/app.js` | Serves pages and the small API |

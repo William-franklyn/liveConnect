@@ -101,6 +101,10 @@
           <h2>Your line <span id="line-count"></span></h2>
           <div id="line-list"></div>
         </div>
+        <div id="later" hidden>
+          <h2>Follow-ups <span id="later-count"></span></h2>
+          <div id="later-list"></div>
+        </div>
       </section>
       <aside>
         <section id="opt-in" hidden>
@@ -170,7 +174,7 @@
 <dialog id="end-dialog">
   <h2>Did you solve it?</h2>
   <p>This closes the session for both of you.</p>
-  <form method="dialog"><button id="end-yes" class="primary">Yes, resolved</button><button id="end-no">No, not resolved</button><button>Keep talking</button></form>
+  <form method="dialog"><button id="end-yes" class="primary">Yes, resolved</button><button id="end-later">It needs more time</button><button id="end-no">No, not resolved</button><button>Keep talking</button></form>
 </dialog>
 <dialog id="block-dialog">
   <h2>Block this person?</h2>

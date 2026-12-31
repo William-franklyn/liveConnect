@@ -3,7 +3,7 @@
 // and in Slack. Both are optional. The passwords live in a private .env file.
 
 import nodemailer from 'nodemailer';
-import { wordsFor } from './words.js';
+import { COMPLETE, wordsFor } from './words.js';
 
 export function createNotifier(env = process.env) {
   const mail = env.EMAIL_USER && env.EMAIL_PASSWORD ? nodemailer.createTransport({
@@ -17,6 +17,11 @@ export function createNotifier(env = process.env) {
     hasSlack: !!slack,
     async email(to, invite) {
       await mail.sendMail({ from: { name: invite.brand, address: env.EMAIL_USER }, to, subject: wordsFor(invite.language)(`Can you help right now? ${invite.category}`), text: emailText(invite) });
+    },
+    // To a customer who asked for it. Never anything else.
+    async later(to, message) {
+      const { subject, text } = laterText(message);
+      await mail.sendMail({ from: { name: message.brand, address: env.EMAIL_USER }, to, subject, text });
     },
     async slack(invite) {
       const res = await fetch(slack, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(slackMessage(invite)), signal: AbortSignal.timeout(10_000) });
@@ -35,6 +40,19 @@ export function emailText({ from, category, note, link, minutes, language }) {
     `${t('Join here:')} ${link}`, '',
     t(`The first person to join gets it. The link works for ${minutes} minutes and only once. You do not need an account.`),
   ].join('\n');
+}
+
+// kind: 'booked' (a call was planned), 'news' (what staff wrote), 'call' (ready now)
+export function laterText({ kind, brand, from, note, link, at, zone, language }) {
+  const code = COMPLETE.includes(language) ? language : String(language).split('-')[0];
+  const t = wordsFor(code);
+  const when = at && new Intl.DateTimeFormat(code, { timeZone: zone, weekday: 'long', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' }).format(at);
+  const [subject, ...lines] = {
+    booked: [`Your call with ${brand}`, t(`Your call is planned for ${when}.`), '', t('Open this link at that time. You do not need an app:'), link],
+    news: ['News about your request', note, '', t('Did it work? Tell us here, or talk to us again:'), link],
+    call: [`${from} is ready for your call`, note, '', t('Open this link to start. You do not need an app:'), link],
+  }[kind];
+  return { subject: t(subject), text: [...lines, '', from === brand ? brand : `${from}, ${brand}`].join('\n') };
 }
 
 export function slackMessage({ from, category, note, link, minutes, language }) {

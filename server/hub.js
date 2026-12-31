@@ -9,17 +9,19 @@ import { cleanLanguage, helperId } from './desk.js';
 import { BY_LINK, ON_ASK, hash } from './db.js';
 import { cleanSubscription } from './push.js';
 import { RateLimit, maskCards, pinOk } from './safety.js';
+import { Later } from './later.js';
 
 const REPLACED = 4001; // opened somewhere else
 const DENIED = 4003; // bad key or token
 
 export class Hub {
-  constructor(desk, { iceServers = [], tickMs = 1000, customerGraceMs = 45000, waitGraceMs = 240000, holderGraceMs = 60000, remindMs = 120000, staffGraceMs = 30000, returnMs = 8000, notify = {}, pusher = null, ringMs = 4000, testMs = 5000, linkBase = () => '' } = {}) {
+  constructor(desk, { iceServers = [], tickMs = 1000, customerGraceMs = 45000, waitGraceMs = 240000, holderGraceMs = 60000, remindMs = 120000, directMs = 60000, staffGraceMs = 30000, returnMs = 8000, notify = {}, pusher = null, ringMs = 4000, testMs = 5000, linkBase = () => '' } = {}) {
     this.desk = desk;
     this.iceServers = iceServers;
     this.customerGraceMs = customerGraceMs; // during a call
     this.waitGraceMs = waitGraceMs; // while waiting: phones cut the connection when you switch to another app
     this.holderGraceMs = holderGraceMs; // how long a line waits for a person who dropped out
+    this.directMs = directMs; // how long someone who came back rings for one person
     this.remindMs = remindMs; // so nobody in a line is forgotten
     this.closing = new Set(); // customers who closed the page, not just left it for a moment
     this.staffGraceMs = staffGraceMs;
@@ -38,6 +40,8 @@ export class Hub {
     this.codes = new Map(); // short code -> who it connects a phone for. Only in memory.
     this.linkBase = linkBase;
     this.askLimit = new RateLimit(5, 10 * 60_000); // so nobody's inbox gets flooded
+    this.later = new Later(desk);
+    this.mailLimit = new RateLimit(20, 10 * 60_000);
     this.missing = new Map(); // "c:id" or "s:id" -> when we first noticed they were gone
     this.wss = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 });
     desk.isOnline = (id) => this.staff.has(id);
@@ -47,8 +51,9 @@ export class Hub {
     desk.mayReturn = (now) => now - this.lastDrop < returnMs;
     desk.onChange = () => this.push();
     this.ticker = setInterval(() => this.tick(), tickMs);
-    desk.forgetAddresses();
-    this.cleaner = setInterval(() => desk.forgetAddresses(), 60 * 60_000);
+    const clean = () => { desk.forgetAddresses(); this.later.forget(); };
+    clean();
+    this.cleaner = setInterval(clean, 60 * 60_000);
     this.pinger = setInterval(() => this.ping(), 10_000);
   }
 
@@ -149,6 +154,8 @@ export class Hub {
       else send(this.staff.get(id), { type: 'notice', text: 'That request was already taken or closed.' });
       return;
     }
+    if (msg.type === 'later_send') return this.sendLater(id, msg);
+    if (msg.type === 'later_done') return this.later.close(String(msg.id), id);
     // A colleague in a call picked me.
     if (msg.type === 'ask_take') {
       if (this.desk.takeAsk(String(msg.id), id)) this.tellAsked(String(msg.id), id);
@@ -168,7 +175,7 @@ export class Hub {
     // The browser never gets to name which session it is talking to.
     const req = this.desk.assignment(id);
     if (!req) return;
-    if (msg.type === 'end') this.desk.finish(req.id, { by: 'staff', resolved: msg.resolved === true });
+    if (msg.type === 'end') this.desk.finish(req.id, { by: 'staff', resolved: msg.resolved === true, needsTime: msg.needsTime === true });
     else if (msg.type === 'block') {
       if (this.desk.staff(id).step === BY_LINK) return;
       if (this.desk.block(id, { network: msg.network === true })) send(this.staff.get(id), { type: 'toast', text: 'Blocked. You can undo this on the Activity page.' });
@@ -278,11 +285,45 @@ export class Hub {
     for (const r of this.desk.openRequests().filter((x) => x.state === 'held')) {
       const key = `held:${r.id}`;
       still.add(key);
-      if (this.desk.assignment(r.held_by) || now - (this.rung.get(key) || r.held_at) < this.remindMs) continue;
+      // Someone who came back through a link of ours rings like a new request.
+      if (this.desk.assignment(r.held_by) || now - (this.rung.get(key) || (r.direct ? 0 : r.held_at)) < (r.direct ? this.ringMs : this.remindMs)) continue;
       this.rung.set(key, now);
-      for (const phone of this.desk.ringable(r.held_by)) this.sendTo(phone, { title: 'Someone is waiting in your line', body: `${this.desk.org.categories[r.category] || r.category}. Tap to start.`, tag: r.id, at: now }, { seconds: 60 });
+      for (const phone of this.desk.ringable(r.held_by)) this.sendTo(phone, { title: r.direct ? 'Your customer is back' : 'Someone is waiting in your line', body: `${this.desk.org.categories[r.category] || r.category}. Tap to start.`, tag: r.id, at: now }, { seconds: 60 });
     }
     for (const key of this.rung.keys()) if (!still.has(key)) this.rung.delete(key);
+  }
+
+  // ---------------- promises after a call ----------------
+  laterLink(f) {
+    return `${this.linkBase()}/help#again=${f.token}`;
+  }
+  // The three emails a customer can get. Each needs something they asked for.
+  mailLater(kind, f) {
+    const org = this.desk.org, req = this.desk.request(f.request_id);
+    return this.notify.later(f.email, { kind, brand: org.name, from: this.later.owner(f)?.name || org.name, note: f.note, link: this.laterLink(f), at: f.call_at, zone: f.zone, language: req.language || org.language });
+  }
+  sendLater(staffId, msg) {
+    const say = (text) => send(this.staff.get(staffId), { type: 'toast', text });
+    if (!this.notify.hasEmail) return say('Email is not set up. Copy the link instead.');
+    if (!this.mailLimit.allow(staffId)) return say('Too many emails. Please wait a few minutes.');
+    const f = this.later.sent(String(msg.id), staffId, msg.note);
+    if (!f) return say('Write a short note first.');
+    this.mailLater(f.kind === 'call' ? 'call' : 'news', f)
+      .then(() => say('Email sent'))
+      .catch((err) => { console.error('[later] email failed:', err.message); this.later.unsent(f.id); say('The email could not be sent. Try again, or copy the link.'); });
+  }
+  thanked(f, changed) {
+    if (changed) send(this.staff.get(f.staff_id), { type: 'toast', text: 'Your customer says it works now. Well done.' });
+  }
+  remindCalls(now) {
+    for (const f of this.later.due(now)) {
+      const topic = this.desk.org.categories[this.desk.request(f.request_id).category] || '';
+      const owner = this.later.owner(f);
+      for (const s of owner ? [owner] : this.desk.team().map((p) => this.desk.staff(p.id)).filter((p) => p.status === 'available' && p.step !== ON_ASK)) {
+        send(this.staff.get(s.id), { type: 'toast', text: `A call you promised starts soon: ${topic}`, loud: true });
+        for (const phone of this.desk.ringable(s.id)) this.sendTo(phone, { title: 'A call you promised starts soon', body: `${topic}. Tap to open.`, tag: f.id, at: now }, { seconds: 600 });
+      }
+    }
   }
 
   escalate(staffId, msg) {
@@ -409,6 +450,7 @@ export class Hub {
         helper: inSession(r) ? helper?.name : null,
         line: r.state === 'held' ? { name: this.desk.staff(r.held_by)?.name, place: this.desk.line(r.held_by).findIndex((x) => x.id === r.id) + 1 } : null,
         helperId: inSession(r) ? r.assigned_to : null,
+        needsTime: !!r.needs_time,
         helperOnline: inSession(r) && this.staff.has(r.assigned_to),
         iceServers: inSession(r) ? this.iceServers : [],
         captions: inSession(r) ? this.captionView(r, ws) : null,
@@ -436,7 +478,12 @@ export class Hub {
         offers: this.desk.offersFor(id).map((r) => ({ id: r.id, category: this.desk.org.categories[r.category], trail: missedSteps(this.desk.trail(r)), waitedMs: Date.now() - r.created_at })),
         // In a call nothing rings, but they can see who waits and hold them.
         waiting: mine && me.step !== BY_LINK ? this.desk.waitingFor(id).map((r) => ({ id: r.id, category: this.desk.org.categories[r.category], waitedMs: Date.now() - r.created_at })) : [],
-        line: this.desk.line(id).map((r) => ({ id: r.id, category: this.desk.org.categories[r.category], waitedMs: Date.now() - r.created_at })),
+        line: this.desk.line(id).map((r) => ({ id: r.id, category: this.desk.org.categories[r.category], waitedMs: Date.now() - r.created_at, back: !!r.direct })),
+        later: this.later.listFor(id).map((f) => {
+          const r = this.desk.request(f.request_id);
+          return { id: f.id, kind: f.kind, at: f.call_at, asked: f.created_at, sent: f.sent_at, email: f.email, link: this.laterLink(f), customer: r.customer_name, topic: this.desk.org.categories[r.category] || r.category, about: r.description, shared: !this.later.owner(f) };
+        }),
+        canEmail: !!this.notify.hasEmail,
         session: mine ? {
           id: mine.id, customer: mine.customer_name, category: this.desk.org.categories[mine.category] || mine.category,
           description: mine.description, bookingRef: mine.booking_ref, trail: missedSteps(this.desk.trail(mine)), customerOnline: this.customers.has(mine.id),
@@ -507,6 +554,8 @@ export class Hub {
       else if (r.state === 'routing') waiting = true;
       else if (r.state === 'held') {
         held = true;
+        // They came for one person, who does not answer: ask everyone.
+        if (r.direct && !this.desk.assignment(r.held_by) && now - r.held_at > this.directMs) { this.desk.unhold(r.id, r.held_by, now); continue; }
         if (gone(`h:${r.id}`, this.staff.has(r.held_by) || this.desk.ringable(r.held_by).length > 0, this.holderGraceMs)) this.desk.unhold(r.id, r.held_by, now);
       }
     }
@@ -526,6 +575,7 @@ export class Hub {
     for (const id of this.closing) if (!open.some((r) => r.id === id)) this.closing.delete(id);
     for (const id of this.captions.keys()) if (!open.some((r) => r.id === id)) this.captions.delete(id);
     for (const id of this.history.keys()) if (!open.some((r) => r.id === id)) this.history.delete(id);
+    this.remindCalls(now);
     if (waiting) this.desk.route(now);
     if (waiting || held || this.rung.size || this.desk.openEscalations().length) this.ring(now);
   }

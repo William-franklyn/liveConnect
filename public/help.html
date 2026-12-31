@@ -57,10 +57,31 @@
     <div class="actions"><button id="retry" class="primary" hidden>Keep trying</button><button id="leave">Cancel request</button></div>
   </main>
 
+  <main id="back" class="center" hidden>
+    <img id="back-photo" alt="" width="96" height="96" hidden>
+    <h1 id="back-title"></h1>
+    <p id="back-text"></p>
+    <blockquote id="back-note" translate="no" hidden></blockquote>
+    <button id="back-fixed" class="primary wide" hidden>It works, thank you</button>
+    <button id="back-call" class="wide"></button>
+  </main>
+
   <main id="done" class="center" hidden>
     <img class="logo" src="/logo.svg" alt="" width="64" height="64">
     <h1 id="done-text"></h1>
     <div class="actions"><button id="again" class="primary">Ask for help again</button></div>
+    <section id="later" hidden>
+      <h2 id="later-title"></h2>
+      <div id="later-pick"><button type="button" data-kind="posted" aria-pressed="false">Keep me posted</button><button type="button" data-kind="call" aria-pressed="false">Schedule a call</button></div>
+      <form id="later-form" hidden>
+        <label id="later-when" hidden>When should we talk?<input id="later-time" type="datetime-local"></label>
+        <label>Your email<input id="later-email" type="email" maxlength="120" autocomplete="email" required></label>
+        <p id="later-error" class="error" role="alert"></p>
+        <button id="later-send" class="primary wide"></button>
+        <p class="fine">Only used for this, and deleted 30 days after we are done.</p>
+      </form>
+      <div id="later-ok" role="status" hidden><p id="later-ok-text"></p><button type="button" id="later-copy" hidden>Copy my link</button></div>
+    </section>
   </main>
 </div>
 

@@ -162,6 +162,7 @@ Made with plain JavaScript, Node.js, WebSockets, WebRTC, Web Push and SQLite. No
 - Staff see only the topic and the waiting time until they accept.
 - liveConnect never puts the customer's name in phone alerts, emails or Slack messages.
 - Anything that looks like a card number is hidden.
+- An email address for a follow-up is optional, used only for that, and deleted 30 days after it is closed.
 - To stop abuse, the customer's internet address and a random cookie are saved for 90 days, then deleted automatically. The terms say so.
 - The database keeps the name, topic, description and order number the customer typed, plus the history of rings.
 

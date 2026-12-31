@@ -15,7 +15,7 @@ import { linkState } from '../server/reach.js';
 import { activity } from '../server/activity.js';
 import { cleanSubscription } from '../server/push.js';
 import { summarize } from '../server/report.js';
-import { createNotifier, emailText, slackMessage } from '../server/notify.js';
+import { createNotifier, emailText, laterText, slackMessage } from '../server/notify.js';
 import { COMPLETE, wordsFor } from '../server/words.js';
 
 const load = (name) => JSON.parse(fs.readFileSync(new URL(`../config/${name}.json`, import.meta.url)));
@@ -1175,4 +1175,95 @@ test('pages know which version they are, so an app left open can update itself',
   const v = await version();
   assert.match(v, /^[0-9a-f]{12}$/);
   assert.equal(await version(), v, 'a plain restart does not reload anyone');
+});
+
+// ---------------- keep me posted, schedule a call ----------------
+async function promised(t, { kind = 'posted', ...opts } = {}) {
+  const mails = [];
+  const notify = { hasEmail: true, later: async (to, m) => { if (opts.fail) throw new Error('mailbox full'); mails.push({ to, ...m }); } };
+  const s = await start(t, { notify, timing: opts.timing });
+  s.app.setCustomerUrl('https://live.test/help');
+  const a = await s.staff('desk1');
+  const c = await s.customer();
+  await a.until((m) => m.offers?.length);
+  a.tell({ type: 'accept', id: c.id });
+  await c.until((m) => m.state === 'accepted');
+  a.tell({ type: 'end', resolved: false, needsTime: true });
+  await c.until((m) => m.state === 'completed' && m.needsTime);
+  const post = async (path, body) => { const r = await fetch(`http://${s.base}/api/${path}`, { method: 'POST', body: JSON.stringify(body) }); return { status: r.status, ...(await r.json()) }; };
+  const callAt = Date.now() + 60 * 60_000;
+  const asked = await post('later', { token: c.token, kind, email: 'guest@home.test', callAt, zone: 'Asia/Makassar' });
+  const again = asked.link.split('#again=')[1];
+  const { terms } = await (await fetch(`http://${s.base}/api/config`)).json();
+  return { ...s, a, c, mails, post, asked, again, terms, callAt };
+}
+
+test('keep me posted: staff sends a note, the customer says it works, and that counts as solved', async (t) => {
+  const { app, a, c, mails, post, again, socket } = await promised(t);
+  const [f] = (await a.until((m) => m.later?.length)).later;
+  assert.deepEqual([f.kind, f.email, mails.length], ['posted', 'guest@home.test', 0]);
+  const b = await socket({ staffId: 'desk2', pin: '0000' });
+  assert.deepEqual((await b.until((m) => m.later)).later, [], 'it is the promise of the person who took the call');
+  b.tell({ type: 'later_send', id: f.id, note: 'not mine' });
+  assert.equal((await post('later', { again, fixed: true })).state, 'open', 'nothing to confirm before there is news');
+  a.tell({ type: 'later_send', id: f.id, note: '' });
+  a.tell({ type: 'later_send', id: f.id, note: 'Fixed! 4242 4242 4242 4242' });
+  await a.until((m) => m.text === 'Email sent');
+  assert.deepEqual([mails.length, mails[0].to, mails[0].note, mails[0].from], [1, 'guest@home.test', 'Fixed! [card number removed]', 'Front Desk 1']);
+  assert.equal((await a.until((m) => m.type === 'state' && !m.later.length)).later.length, 0);
+  assert.deepEqual([app.desk.request(c.id).resolved, (await post('later', { again })).person], [0, 'Front Desk 1']);
+  assert.equal((await post('later', { again, fixed: true })).state, 'fixed');
+  await a.until((m) => /works now/.test(m.text));
+  assert.equal(app.desk.request(c.id).resolved, 1);
+  assert.equal((await post('later', { again: 'guess' })).status, 404);
+});
+
+test('schedule a call: link by email, staff is reminded, and it rings for the person they know first', async (t) => {
+  const { app, a, c, mails, post, again, terms, callAt, socket, asked } = await promised(t, { kind: 'call', timing: { directMs: 300 } });
+  assert.deepEqual([asked.mailed, mails[0].kind, mails[0].at, mails[0].zone], [true, 'booked', callAt, 'Asia/Makassar']);
+  assert.equal((await a.until((m) => m.later?.length)).later[0].at, callAt);
+  assert.equal(app.hub.later.due(callAt - 6 * 60_000).length, 0);
+  app.hub.remindCalls(callAt - 4 * 60_000);
+  app.hub.remindCalls(callAt - 3 * 60_000);
+  await a.until((m) => /promised starts soon/.test(m.text));
+  assert.equal(a.got.filter((m) => /promised starts soon/.test(m.text)).length, 1, 'only once');
+  const b = await socket({ staffId: 'desk2', pin: '0000' });
+  b.tell({ type: 'status', status: 'available' });
+  const back = await post('requests', { again, agreed: terms });
+  const c2 = await socket({ requestToken: back.token });
+  assert.equal((await a.until((m) => m.line?.length)).line[0].back, true);
+  assert.equal((await c2.until((m) => m.line)).line.name, 'Front Desk 1');
+  assert.ok(!b.got.some((m) => m.offers?.length), 'nobody else rings yet');
+  assert.deepEqual([app.desk.request(back.id).customer_name, app.desk.request(back.id).description], ['Asha', 'No hot water']);
+  await b.until((m) => m.offers?.length); // no answer for a while: now everyone
+  b.tell({ type: 'accept', id: back.id });
+  await c2.until((m) => m.state === 'accepted');
+  assert.equal(app.hub.later.byToken(again).state, 'done', 'they are talking, so the promise is kept');
+  assert.notEqual(c.id, back.id);
+});
+
+test('follow-ups: a failed email stays on the list, bad input is refused, and emails are forgotten', async (t) => {
+  const { app, a, c, post, again } = await promised(t, { fail: true });
+  const { id } = (await a.until((m) => m.later?.length)).later[0];
+  a.tell({ type: 'later_send', id, note: 'done' });
+  await a.until((m) => /could not be sent/.test(m.text));
+  assert.equal(app.hub.later.get(id).state, 'open');
+  const bad = async (x) => (await post('later', { token: c.token, kind: 'posted', email: 'a@b.test', ...x })).status;
+  assert.deepEqual([await bad({ email: 'a@b.test, c@d.test' }), await bad({ kind: 'spam' }), await bad({ kind: 'call', callAt: 5 }), await bad({ token: 'x' })], [400, 400, 400, 400]);
+  assert.equal(await bad({}), 200, 'a typing mistake can be corrected');
+  assert.equal(app.hub.later.byToken(again).email, 'a@b.test');
+  app.hub.later.close(id);
+  app.hub.later.forget(Date.now() + 29 * 86_400_000);
+  assert.ok(app.hub.later.get(id));
+  app.hub.later.forget(Date.now() + 31 * 86_400_000);
+  assert.equal(app.hub.later.get(id), undefined);
+});
+
+test('follow-up emails: in the customer\'s language and time zone, the note untouched', () => {
+  const m = { brand: 'Hotel', from: 'Amina', note: 'Send', link: 'https://l.test/x', at: Date.parse('2027-01-04T01:00:00Z'), zone: 'Asia/Makassar', language: 'es' };
+  const booked = laterText({ ...m, kind: 'booked' });
+  assert.equal(booked.subject, 'Tu llamada con Hotel');
+  assert.match(booked.text, /lunes, 4 de enero[\s\S]*9:00[\s\S]*https:\/\/l\.test\/x[\s\S]*Amina, Hotel$/);
+  assert.match(laterText({ ...m, kind: 'news' }).text, /^Send\n/);
+  assert.equal(laterText({ ...m, kind: 'call', language: 'ja' }).subject, 'Amina is ready for your call');
 });

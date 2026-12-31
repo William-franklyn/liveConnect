@@ -109,6 +109,27 @@ CREATE TABLE IF NOT EXISTS invites (
   delivery      TEXT NOT NULL                 -- sending|sent|failed|copy
 );
 
+-- What was promised after a call: news by email, or a call at a set time. The
+-- token is the end of the customer's link. It only opens a new call or lets
+-- them say "it works", so it is kept readable for the Copy link button.
+CREATE TABLE IF NOT EXISTS followups (
+  id         TEXT PRIMARY KEY,
+  org_id     TEXT NOT NULL,
+  request_id TEXT NOT NULL,
+  token      TEXT NOT NULL UNIQUE,
+  staff_id   TEXT,                            -- who promised. NULL: nobody answered, so anyone
+  kind       TEXT NOT NULL,                   -- posted|call
+  email      TEXT NOT NULL,
+  call_at    INTEGER,
+  zone       TEXT NOT NULL,                   -- the customer's time zone, for the email
+  state      TEXT NOT NULL,                   -- open|sent|fixed|done
+  note       TEXT NOT NULL,
+  reminded   INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL,
+  sent_at    INTEGER,
+  UNIQUE (org_id, request_id)
+);
+
 -- Audit history. The code only ever adds rows here.
 CREATE TABLE IF NOT EXISTS events (
   n          INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -140,7 +161,9 @@ export function openDb(file) {
 // Older databases miss the newest columns.
 function addColumns(db) {
   const added = {
-    requests: { held_by: 'TEXT', held_at: 'INTEGER', agreed_terms: 'TEXT', ip: 'TEXT', device: 'TEXT', language: 'TEXT' },
+    // needs_time: staff said it takes longer. again_of: the promise this call came from.
+    // direct: it goes to one person first, for a minute, before everyone else rings.
+    requests: { held_by: 'TEXT', held_at: 'INTEGER', agreed_terms: 'TEXT', ip: 'TEXT', device: 'TEXT', language: 'TEXT', needs_time: 'INTEGER NOT NULL DEFAULT 0', again_of: 'TEXT', direct: 'INTEGER NOT NULL DEFAULT 0' },
     staff: { job: "TEXT NOT NULL DEFAULT ''", email: "TEXT NOT NULL DEFAULT ''" }, // what they do, and where to write when they cannot be rung
     escalations: { taken_by: 'TEXT' }, // who the call goes to
     invites: { staff_id: 'TEXT' }, // someone in the system, who can be rung

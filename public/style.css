@@ -535,3 +535,24 @@ html:not([lang="en"]) .offer > div { flex-basis: 100%; }
 #ai[hidden] { display: none; }
 #ai button { flex: none; min-height: 40px; width: auto; padding: 0 14px; font-size: 14px; }
 #asks .note, #esc-sent-note, #join-note, #request-handover { white-space: pre-line; }
+
+/* ---------- follow-ups: keep me posted, schedule a call ---------- */
+.staff #later { margin-top: 22px; }
+#later-list { display: grid; gap: 12px; margin-top: 12px; }
+.offer.later { box-shadow: 0 0 0 1px var(--line); }
+.offer.later > div:first-child, .offer.later > textarea, .offer.later > .actions, .offer.later > span { flex: 1 1 100%; }
+.offer.later span { display: block; overflow-wrap: anywhere; }
+.offer.later .late { color: var(--stop); font-weight: 600; }
+.guest #later { display: grid; gap: 14px; margin-top: 8px; padding: 20px; border-radius: 20px; background: #fff; color: #000; box-shadow: 0 0 0 1px var(--line); text-align: left; }
+.guest #later h2 { font-size: 18px; line-height: 1.3; }
+#later-pick { display: grid; gap: 10px; }
+@media (min-width: 700px) { #later-pick { grid-template-columns: 1fr 1fr; } }
+#later-pick button { padding: 0 8px; }
+#later-pick [aria-pressed="true"] { background: #000; border-color: #000; color: #fff; }
+#later-form { display: grid; gap: 14px; }
+#later-form label { font-weight: 600; }
+#later-form input { margin-top: 7px; font-weight: 400; }
+#later-ok { display: grid; gap: 12px; }
+#back-photo { align-self: center; width: 96px; height: 96px; border-radius: 50%; object-fit: cover; }
+#back { text-align: center; }
+#back-note { margin: 0; padding: 16px 18px; border-radius: 16px; background: var(--shallow); color: #000; white-space: pre-line; overflow-wrap: anywhere; }

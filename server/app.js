@@ -66,6 +66,7 @@ export function createApp({ org, dbFile, newKeys = false, tls = null, iceServers
   const hub = new Hub(desk, { iceServers, notify, pusher, linkBase: origin, ...timing });
   const codeTries = new RateLimit(5, 10 * 60_000);
   const allCodeTries = new RateLimit(30, 10 * 60_000); // for everyone together, against guessing from many addresses
+  const laterTries = new RateLimit(30, 10 * 60_000);
   const newRequests = new RateLimit(5, 10 * 60_000); // 5 requests per address per 10 minutes
 
   const json = (res, status, body) => {
@@ -92,6 +93,29 @@ export function createApp({ org, dbFile, newKeys = false, tls = null, iceServers
       if (!jpeg) return json(res, 404, { error: 'Not found' });
       res.writeHead(200, { ...HEADERS, 'content-type': 'image/jpeg', 'cross-origin-resource-policy': 'cross-origin' });
       return res.end(jpeg);
+    }
+    // After a call: "keep me posted" or "schedule a call".
+    if (req.method === 'POST' && pathname === '/api/later') {
+      const body = await readBody(req, 2048).then(JSON.parse).catch(() => null);
+      if (!body) return json(res, 400, { error: 'That request could not be read.' });
+      if (!laterTries.allow(clientIp(req))) return json(res, 429, { error: 'Too many tries. Please wait a few minutes.' });
+      if (body.again) { // someone opened their link
+        const f = hub.later.byToken(body.again);
+        if (!f) return json(res, 404, { error: 'This link no longer works. You can still ask for help.' });
+        if (body.fixed) hub.thanked(f, hub.later.fixed(body.again));
+        const now = hub.later.get(f.id), who = hub.later.owner(f), r = desk.request(f.request_id);
+        return json(res, 200, { state: now.state, kind: f.kind, at: f.call_at, ready: !!f.sent_at, note: f.note, person: who?.name || null, photo: who ? desk.myPhoto(who.id) : null, topic: org.categories[r.category] || r.category });
+      }
+      const from = { ip: clientIp(req), device: /(?:^|;\s*)device=([\w-]{20,60})(?:;|$)/.exec(req.headers.cookie || '')?.[1] };
+      if (desk.isBlocked(from)) return json(res, 403, { error: `You cannot start a request here right now. Please contact ${org.name} another way.` });
+      try {
+        const f = hub.later.add(body.token, body);
+        let mailed = false;
+        if (f.kind === 'call' && notify.hasEmail) mailed = await hub.mailLater('booked', f).then(() => true, (err) => (console.error('[later] email failed:', err.message), false));
+        return json(res, 200, { link: hub.laterLink(f), mailed });
+      } catch (err) {
+        return json(res, 400, { error: err.message });
+      }
     }
     // Admin page: check the PIN, then say who you can sign in as.
     if (req.method === 'POST' && pathname === '/api/admin') {
@@ -133,6 +157,12 @@ export function createApp({ org, dbFile, newKeys = false, tls = null, iceServers
       const from = { ip: clientIp(req), device: /(?:^|;\s*)device=([\w-]{20,60})(?:;|$)/.exec(req.headers.cookie || '')?.[1] };
       if (desk.isBlocked(from)) return json(res, 403, { error: `You cannot start a request here right now. Please contact ${org.name} another way.` });
       if (!newRequests.allow(from.ip)) return json(res, 429, { error: 'Too many requests from this connection. Please wait a few minutes.' });
+      if (body.again) { // back through the link of a promise: they need not explain it all again
+        from.again = hub.later.byToken(body.again);
+        const old = from.again && desk.request(from.again.request_id);
+        if (!old) return json(res, 404, { error: 'This link no longer works. You can still ask for help.' });
+        Object.assign(body, { category: old.category, name: old.customer_name, description: old.description, bookingRef: old.booking_ref });
+      }
       try {
         // A random number that only says "the same browser as before". The page
         // cannot read it. It is what a block is attached to.

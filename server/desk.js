@@ -228,7 +228,7 @@ export class Desk {
   }
 
   // ---------------- customer actions ----------------
-  create({ name, category, description, bookingRef, agreed, language } = {}, now = Date.now(), { ip = null, device = null } = {}) {
+  create({ name, category, description, bookingRef, agreed, language } = {}, now = Date.now(), { ip = null, device = null, again = null } = {}) {
     if (!Object.hasOwn(this.org.categories, category)) throw new Error('Please choose what you need help with.');
     const id = crypto.randomUUID();
     const token = newSecret(); // proves "I am the person who made this request"
@@ -238,6 +238,15 @@ export class Desk {
       .run(id, this.org.id, hash(token), clip(name, 40) || 'Customer', category, clip(description, 500), clip(bookingRef, 40),
         this.deadline(0, now), now, agreed ? clip(agreed, 20) : null, ip, device && hash(device), cleanLanguage(language) || 'en');
     this.log('request.created', { requestId: id, detail: category, now });
+    // Back through the link of an earlier promise: first to the person they know.
+    if (again) {
+      this.db.prepare('UPDATE requests SET again_of = ? WHERE id = ?').run(again.id, id);
+      const who = again.staff_id && this.staff(again.staff_id);
+      if (who?.status === 'available' && (this.isOnline(who.id) || this.ringable(who.id).length)) {
+        this.db.prepare("UPDATE requests SET state = 'held', held_by = ?, held_at = ?, step_deadline = NULL, direct = 1 WHERE id = ?").run(who.id, now, id);
+        this.log('request.held', { requestId: id, staffId: who.id, now });
+      }
+    }
     this.route(now);
     return { id, token };
   }
@@ -271,6 +280,7 @@ export class Desk {
     }
     if (won) {
       this.log('request.accepted', { requestId: id, staffId, detail: this.org.steps[req.step].name, now });
+      if (req.again_of) this.db.prepare("UPDATE followups SET state = 'done' WHERE id = ?").run(req.again_of); // they are talking: promise kept
       this.route(now);
     }
     return won;
@@ -342,7 +352,7 @@ export class Desk {
   }
   // Back to everyone, with a full new wait.
   unhold(id, staffId, now = Date.now()) {
-    const ok = this.db.prepare("UPDATE requests SET state = 'routing', held_by = NULL, held_at = NULL, step = 0, step_deadline = ? WHERE id = ? AND org_id = ? AND state = 'held' AND held_by = ?")
+    const ok = this.db.prepare("UPDATE requests SET state = 'routing', held_by = NULL, held_at = NULL, direct = 0, step = 0, step_deadline = ? WHERE id = ? AND org_id = ? AND state = 'held' AND held_by = ?")
       .run(this.deadline(0, now), id, this.org.id, staffId).changes === 1;
     if (ok) {
       this.db.prepare('DELETE FROM offers WHERE request_id = ? AND declined = 0').run(id);
@@ -377,14 +387,14 @@ export class Desk {
   }
 
   // Ends the request in whichever way fits where it was.
-  finish(id, { by, resolved = null, now = Date.now() }) {
+  finish(id, { by, resolved = null, needsTime = false, now = Date.now() }) {
     const req = this.request(id);
     if (!req) return false;
     const inSession = ['accepted', 'active'].includes(req.state);
     if (!inSession && !['routing', 'held', 'unavailable'].includes(req.state)) return false; // already over
     const state = inSession ? 'completed' : req.state === 'unavailable' ? 'unavailable' : 'cancelled';
-    this.db.prepare('UPDATE requests SET state = ?, resolved = ?, step_deadline = NULL, ended_at = ? WHERE id = ? AND org_id = ?')
-      .run(state, resolved === null ? null : Number(resolved), now, id, this.org.id);
+    this.db.prepare('UPDATE requests SET state = ?, resolved = ?, needs_time = ?, step_deadline = NULL, ended_at = ? WHERE id = ? AND org_id = ?')
+      .run(state, resolved === null ? null : Number(resolved), Number(needsTime), now, id, this.org.id);
     this.closeEscalation(id);
     this.log(inSession ? 'session.ended' : 'request.cancelled', { requestId: id, detail: by, now });
     this.route(now);

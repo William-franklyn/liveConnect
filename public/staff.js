@@ -213,7 +213,7 @@ function signIn(login) {
       if (m.type === 'state') return update(m);
       if (m.type === 'invite') return showJoin(m, login);
       if (m.type === 'phone_code') return showCode(m.code);
-      if (m.type === 'toast') return toast(m.text);
+      if (m.type === 'toast') { if (m.loud) ding(); return toast(m.text); }
       if (m.type === 'notice' && !sessionId) $('my-state').textContent = m.text;
       else call.handle(m);
     },
@@ -425,6 +425,7 @@ function drawOffers() {
   $('line').hidden = !line.length;
   $('line-count').textContent = line.length || '';
   drawCards($('line-list'), line, [['Start', 'accept', 'primary'], ['Put back', 'unhold', '']]);
+  drawLater();
   // During a call: one quiet bar instead of ringing.
   if (!state.session) return;
   const next = waiting[0];
@@ -433,10 +434,60 @@ function drawOffers() {
   const parts = [next && `${waiting.length > 1 ? `${waiting.length} waiting. First` : 'Waiting'}: ${next.category}, ${waited(next.waitedMs)}`, line.length && `${line.length} in your line`].filter(Boolean);
   $('line-text').replaceChildren(...parts.flatMap((p, i) => [i ? '. ' : '', el('span', p)]));
 }
+// ---------------- follow-ups: what I promised customers ----------------
+const drafts = new Map(); // what I am typing, so nothing is lost when a card changes
+const moment = (at) => new Date(at).toLocaleString(currentLanguage(), { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+function drawLater() {
+  const list = state.later || [];
+  $('later').hidden = !list.length;
+  $('later-count').textContent = list.length || '';
+  const old = new Map([...$('later-list').children].map((c) => [c.dataset.id, c]));
+  const cards = list.map((f) => {
+    const late = f.kind === 'call' && f.at < Date.now() - 5 * 60_000;
+    const is = JSON.stringify([f, late, state.canEmail]);
+    const card = old.get(f.id);
+    return card?.dataset.is === is ? card : laterCard(f, late, is);
+  });
+  if (cards.length !== $('later-list').children.length || cards.some((c, i) => c !== $('later-list').children[i])) $('later-list').replaceChildren(...cards);
+}
+function laterCard(f, late, is) {
+  const card = el('div', '', 'offer later');
+  card.dataset.id = f.id;
+  card.dataset.is = is;
+  const own = (node) => { node.translate = false; return node; };
+  const isCall = f.kind === 'call';
+  const info = el('div');
+  info.append(el('strong', isCall ? `Call: ${moment(f.at)}` : `Send news: ${f.topic}`), el('span', isCall ? f.topic : `Promised ${moment(f.asked)}`));
+  if (late) info.append(el('span', 'This time has passed', 'late'));
+  if (f.shared) info.append(el('span', 'Nobody has taken this yet'));
+  info.append(own(el('span', [f.customer !== 'Customer' && f.customer, f.email].filter(Boolean).join(', '))));
+  if (f.about) info.append(own(el('span', f.about)));
+  if (f.sent) info.append(el('span', `Invited ${moment(f.sent)}. They will ring here when they open the link.`));
+  const note = el('textarea');
+  note.maxLength = 500;
+  note.rows = 2;
+  note.placeholder = isCall ? 'I am ready for your call.' : 'Your Wi-Fi is fixed. Sorry for the trouble.';
+  note.setAttribute('aria-label', 'Short note');
+  note.value = drafts.get(f.id) || '';
+  note.oninput = () => drafts.set(f.id, note.value);
+  const buttons = el('div', '', 'actions');
+  const add = (text, cls, does) => { const b = el('button', text, cls); b.type = 'button'; b.onclick = () => does(b); buttons.append(b); };
+  if (state.canEmail) add(isCall ? 'Call now' : 'Send', 'primary', () => {
+    const text = note.value.trim() || (isCall ? t('I am ready for your call.') : '');
+    if (!text) { note.focus(); return toast('Write a short note first.'); }
+    link.send({ type: 'later_send', id: f.id, note: text });
+  });
+  add('Copy link', state.canEmail ? '' : 'primary', async (b) => {
+    try { await navigator.clipboard.writeText(f.link); b.textContent = 'Copied'; } catch { prompt(t('Copy this link'), f.link); }
+  });
+  add('Done', '', () => { if (confirm(t('Take this off your list?'))) link.send({ type: 'later_done', id: f.id }); });
+  card.append(info, ...(state.canEmail ? [note] : [el('span', 'Email is not set up. Copy the link and write to them yourself.')]), buttons);
+  return card;
+}
 $('line-hold').onclick = () => { if (state.waiting[0]) link.send({ type: 'hold', id: state.waiting[0].id }); };
 setInterval(() => { if (state && (state.offers.length || state.asks.length || state.line.length || state.waiting.length)) drawOffers(); }, 1000);
 // Keep sounding until someone accepts, just like the phone does.
-setInterval(() => { if ((state?.offers.length || state?.asks.length) && !$('board').hidden) ding(); }, 3000);
+setInterval(() => { if ((state?.offers.length || state?.asks.length || state?.line.some((l) => l.back)) && !$('board').hidden) ding(); }, 3000);
 
 function el(tag, text = '', cls = '') {
   const n = document.createElement(tag);
@@ -477,6 +528,7 @@ $('toggle-status').onclick = () => {
 };
 $('toggle-opt-in').onclick = () => link.send({ type: 'opt_in', yes: !state.me.optedIn });
 $('end-yes').onclick = () => link.send({ type: 'end', resolved: true });
+$('end-later').onclick = () => link.send({ type: 'end', resolved: false, needsTime: true });
 $('end-no').onclick = () => link.send({ type: 'end', resolved: false });
 $('block-yes').onclick = () => link.send({ type: 'block', network: $('block-network').checked });
 $('btn-end').onclick = () => {
