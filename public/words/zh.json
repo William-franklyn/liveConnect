@@ -49,9 +49,7 @@
  "Yes, resolved": "是，已解决",
  "No, not resolved": "没有解决",
  "Keep talking": "继续通话",
- "Is this person abusive or a fraud? They will not be told that you blocked them.": "此人是否辱骂他人或涉嫌欺诈？对方不会知道自己被您屏蔽。",
  "Also block their whole internet connection for 1 hour. This can lock out other guests on the same Wi-Fi.": "同时屏蔽其整个网络连接 1 小时。同一 Wi-Fi 下的其他客人也可能受影响。",
- "End and block this device": "结束并屏蔽此设备",
  "Staff": "员工",
  "Staff dashboard": "员工工作台",
  "Customers from many countries: open their page in the language of their own phone.": "客户来自多个国家：用客户手机的语言打开页面。",
@@ -424,5 +422,9 @@
  "More": "更多",
  "Turn captions off": "关闭字幕",
  "Turn captions on": "打开字幕",
- "Live captions are on. What you both say appears as text. You can turn them off in the menu at the top.": "实时字幕已开启，双方说的话会显示为文字。您可以在上方菜单中关闭。"
+ "Live captions are on. What you both say appears as text. You can turn them off in the menu at the top.": "实时字幕已开启，双方说的话会显示为文字。您可以在上方菜单中关闭。",
+ "Block this person?": "要屏蔽此人吗？",
+ "Only for someone who is abusive or a fraud. The call ends, and they cannot ask for help again for 30 days. They will not be told.": "仅用于辱骂他人或涉嫌欺诈的人。通话将结束，对方 30 天内无法再次求助，也不会收到通知。",
+ "Keep helping them": "继续帮助",
+ "Block this person": "屏蔽此人"
 }

@@ -419,7 +419,8 @@ export class Call {
     this.captions = c;
     const on = c?.on && c.possible;
     // Nobody in this call can write captions? Then say nothing about them.
-    $('more').hidden = !c?.possible;
+    $('btn-cc').hidden = !c?.possible;
+    $('more').hidden = !c?.possible && $('btn-block').hidden;
     $('btn-cc').textContent = on ? 'Turn captions off' : 'Turn captions on';
     if (on !== this.toldCaptions && c?.possible) {
       if (on) this.addChat('Live captions are on. What you both say appears as text. You can turn them off in the menu at the top.', 'notice');
@@ -587,7 +588,7 @@ const VIEW = `
   <div class="call-main">
     <div class="call-top">
       <div><strong id="brand" translate="no"></strong><span id="call-status" role="status"></span></div>
-      <details id="more" hidden><summary aria-label="More">⋮</summary><button type="button" id="btn-cc"></button></details>
+      <details id="more" hidden><summary aria-label="More">⋮</summary><div><button type="button" id="btn-cc"></button><button type="button" id="btn-block" hidden>Block this person</button></div></details>
       <span id="call-time"></span>
     </div>
     <p id="sharing" hidden>You are sharing your screen <button type="button" id="stop-sharing">Stop sharing</button></p>

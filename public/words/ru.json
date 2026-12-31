@@ -49,9 +49,7 @@
  "Yes, resolved": "Да, решён",
  "No, not resolved": "Нет, не решён",
  "Keep talking": "Продолжить разговор",
- "Is this person abusive or a fraud? They will not be told that you blocked them.": "Этот человек ведёт себя грубо или мошенничает? Он не узнает, что вы его заблокировали.",
  "Also block their whole internet connection for 1 hour. This can lock out other guests on the same Wi-Fi.": "Также заблокировать всё его интернет-подключение на 1 час. Это может затронуть других гостей в той же сети Wi-Fi.",
- "End and block this device": "Завершить и заблокировать устройство",
  "Staff": "Сотрудники",
  "Staff dashboard": "Панель сотрудника",
  "Customers from many countries: open their page in the language of their own phone.": "Клиенты из разных стран: открывать страницу на языке их телефона.",
@@ -424,5 +422,9 @@
  "More": "Ещё",
  "Turn captions off": "Выключить субтитры",
  "Turn captions on": "Включить субтитры",
- "Live captions are on. What you both say appears as text. You can turn them off in the menu at the top.": "Живые субтитры включены: ваш разговор отображается текстом. Их можно отключить в меню вверху."
+ "Live captions are on. What you both say appears as text. You can turn them off in the menu at the top.": "Живые субтитры включены: ваш разговор отображается текстом. Их можно отключить в меню вверху.",
+ "Block this person?": "Заблокировать этого человека?",
+ "Only for someone who is abusive or a fraud. The call ends, and they cannot ask for help again for 30 days. They will not be told.": "Только для тех, кто оскорбляет или мошенничает. Разговор завершится, и человек не сможет просить о помощи 30 дней. Он об этом не узнает.",
+ "Keep helping them": "Продолжить помогать",
+ "Block this person": "Заблокировать"
 }

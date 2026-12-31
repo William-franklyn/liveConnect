@@ -49,9 +49,7 @@
  "Yes, resolved": "Evet, çözüldü",
  "No, not resolved": "Hayır, çözülmedi",
  "Keep talking": "Görüşmeye devam et",
- "Is this person abusive or a fraud? They will not be told that you blocked them.": "Bu kişi hakaret mi ediyor ya da dolandırıcı mı? Engellediğiniz kendisine bildirilmez.",
  "Also block their whole internet connection for 1 hour. This can lock out other guests on the same Wi-Fi.": "Tüm internet bağlantısını da 1 saat engelle. Aynı Wi-Fi ağındaki diğer misafirler de etkilenebilir.",
- "End and block this device": "Bitir ve bu cihazı engelle",
  "Staff": "Personel",
  "Staff dashboard": "Personel paneli",
  "Customers from many countries: open their page in the language of their own phone.": "Müşterilerimiz farklı ülkelerden geliyor: sayfa kendi telefonlarının dilinde açılsın.",
@@ -424,5 +422,9 @@
  "More": "Diğer",
  "Turn captions off": "Altyazıyı kapat",
  "Turn captions on": "Altyazıyı aç",
- "Live captions are on. What you both say appears as text. You can turn them off in the menu at the top.": "Canlı altyazı açık. Konuştuklarınız yazı olarak görünür. Üstteki menüden kapatabilirsiniz."
+ "Live captions are on. What you both say appears as text. You can turn them off in the menu at the top.": "Canlı altyazı açık. Konuştuklarınız yazı olarak görünür. Üstteki menüden kapatabilirsiniz.",
+ "Block this person?": "Bu kişi engellensin mi?",
+ "Only for someone who is abusive or a fraud. The call ends, and they cannot ask for help again for 30 days. They will not be told.": "Yalnızca hakaret eden veya dolandıran kişiler için. Görüşme biter ve bu kişi 30 gün boyunca yeniden yardım isteyemez. Kendisine bildirilmez.",
+ "Keep helping them": "Yardım etmeye devam et",
+ "Block this person": "Bu kişiyi engelle"
 }

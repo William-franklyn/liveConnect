@@ -49,9 +49,7 @@
  "Yes, resolved": "Sí, resuelto",
  "No, not resolved": "No, sin resolver",
  "Keep talking": "Seguir hablando",
- "Is this person abusive or a fraud? They will not be told that you blocked them.": "¿Esta persona es abusiva o un fraude? No sabrá que la has bloqueado.",
  "Also block their whole internet connection for 1 hour. This can lock out other guests on the same Wi-Fi.": "Bloquear también toda su conexión a internet durante 1 hora. Puede afectar a otros clientes de la misma red Wi-Fi.",
- "End and block this device": "Terminar y bloquear este dispositivo",
  "Staff": "Personal",
  "Staff dashboard": "Panel del personal",
  "Customers from many countries: open their page in the language of their own phone.": "Clientes de muchos países: abrir su página en el idioma de su propio teléfono.",
@@ -424,5 +422,9 @@
  "More": "Más",
  "Turn captions off": "Desactivar subtítulos",
  "Turn captions on": "Activar subtítulos",
- "Live captions are on. What you both say appears as text. You can turn them off in the menu at the top.": "Los subtítulos en directo están activados. Lo que ambos digan aparece como texto. Puedes desactivarlos en el menú de arriba."
+ "Live captions are on. What you both say appears as text. You can turn them off in the menu at the top.": "Los subtítulos en directo están activados. Lo que ambos digan aparece como texto. Puedes desactivarlos en el menú de arriba.",
+ "Block this person?": "¿Bloquear a esta persona?",
+ "Only for someone who is abusive or a fraud. The call ends, and they cannot ask for help again for 30 days. They will not be told.": "Solo para quien sea abusivo o un fraude. La llamada termina y no podrá volver a pedir ayuda durante 30 días. No se le avisará.",
+ "Keep helping them": "Seguir ayudando",
+ "Block this person": "Bloquear a esta persona"
 }

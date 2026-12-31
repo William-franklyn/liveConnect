@@ -391,7 +391,9 @@ dialog form { display: grid; gap: 10px; margin-top: 20px; }
 #more { flex: none; position: relative; }
 #more summary { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; list-style: none; font-size: 24px; font-weight: 700; line-height: 1; cursor: pointer; }
 #more summary::-webkit-details-marker { display: none; }
-#btn-cc { position: absolute; z-index: 5; top: 48px; right: 0; width: max-content; max-width: 70vw; min-height: 48px; padding: 0 18px; background: #fff; border-color: #fff; color: #000; box-shadow: 0 6px 24px #0006; }
+#more > div { position: absolute; z-index: 5; top: 48px; right: 0; display: grid; width: max-content; max-width: 70vw; padding: 6px; border-radius: 16px; background: #fff; box-shadow: 0 6px 24px #0006; }
+#more button { min-height: 48px; padding: 0 16px; justify-content: flex-start; text-align: left; background: #fff; border-color: transparent; color: #000; }
+#more #btn-block { color: var(--stop); }
 #captions { display: grid; gap: 6px; justify-items: center; max-width: min(100%, 760px); padding: 0; background: none; box-shadow: none; pointer-events: none; }
 #captions p { max-width: 100%; margin: 0; padding: 8px 14px; border-radius: 12px; background: #000000d9; color: #fff; font-size: 17px; line-height: 1.4; overflow-wrap: anywhere; }
 #captions b { margin-right: 8px; font-weight: 650; color: #bdbdbd; }
@@ -423,7 +425,7 @@ dialog form { display: grid; gap: 10px; margin-top: 20px; }
 }
 
 /* ---------- blocking ---------- */
-#block-form { margin-top: 18px; padding-top: 18px; border-top: 1px solid var(--line); display: grid; gap: 12px; }
+#block-form { display: grid; gap: 12px; }
 #block-form label { display: flex; gap: 12px; align-items: flex-start; font-size: 15px; line-height: 1.4; }
 #block-form input { flex: none; width: 20px; height: 20px; margin: 1px 0 0; accent-color: #000; }
 #block-yes { color: var(--stop); border-color: var(--stop); }

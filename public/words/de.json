@@ -49,9 +49,7 @@
  "Yes, resolved": "Ja, gelöst",
  "No, not resolved": "Nein, nicht gelöst",
  "Keep talking": "Weiterreden",
- "Is this person abusive or a fraud? They will not be told that you blocked them.": "Ist diese Person beleidigend oder betrügerisch? Sie erfährt nicht, dass Sie sie gesperrt haben.",
  "Also block their whole internet connection for 1 hour. This can lock out other guests on the same Wi-Fi.": "Auch den ganzen Internetanschluss für 1 Stunde sperren. Das kann andere Gäste im selben WLAN treffen.",
- "End and block this device": "Beenden und dieses Gerät sperren",
  "Staff": "Mitarbeiter",
  "Staff dashboard": "Mitarbeiterbereich",
  "Customers from many countries: open their page in the language of their own phone.": "Kunden aus vielen Ländern: Seite in der Sprache ihres eigenen Telefons öffnen.",
@@ -424,5 +422,9 @@
  "More": "Mehr",
  "Turn captions off": "Untertitel ausschalten",
  "Turn captions on": "Untertitel einschalten",
- "Live captions are on. What you both say appears as text. You can turn them off in the menu at the top.": "Live-Untertitel sind an. Was Sie beide sagen, erscheint als Text. Sie können sie oben im Menü ausschalten."
+ "Live captions are on. What you both say appears as text. You can turn them off in the menu at the top.": "Live-Untertitel sind an. Was Sie beide sagen, erscheint als Text. Sie können sie oben im Menü ausschalten.",
+ "Block this person?": "Diese Person sperren?",
+ "Only for someone who is abusive or a fraud. The call ends, and they cannot ask for help again for 30 days. They will not be told.": "Nur bei Beleidigung oder Betrug. Das Gespräch endet, und die Person kann 30 Tage lang keine Hilfe mehr anfragen. Sie erfährt es nicht.",
+ "Keep helping them": "Weiter helfen",
+ "Block this person": "Diese Person sperren"
 }

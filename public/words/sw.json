@@ -49,9 +49,7 @@
  "Yes, resolved": "Ndiyo, limetatuliwa",
  "No, not resolved": "Hapana, bado",
  "Keep talking": "Endelea kuzungumza",
- "Is this person abusive or a fraud? They will not be told that you blocked them.": "Je, mtu huyu ni mnyanyasaji au tapeli? Hataambiwa kwamba umemzuia.",
  "Also block their whole internet connection for 1 hour. This can lock out other guests on the same Wi-Fi.": "Zuia pia mtandao wake wote kwa saa 1. Hii inaweza kuwazuia wageni wengine kwenye Wi-Fi hiyo hiyo.",
- "End and block this device": "Maliza na uzuie kifaa hiki",
  "Staff": "Wafanyakazi",
  "Staff dashboard": "Dashibodi ya wafanyakazi",
  "Customers from many countries: open their page in the language of their own phone.": "Wateja kutoka nchi nyingi: fungua ukurasa wao kwa lugha ya simu yao wenyewe.",
@@ -424,5 +422,9 @@
  "More": "Zaidi",
  "Turn captions off": "Zima maandishi",
  "Turn captions on": "Washa maandishi",
- "Live captions are on. What you both say appears as text. You can turn them off in the menu at the top.": "Maandishi ya moja kwa moja yamewashwa. Mnachosema kinaonekana kama maandishi. Unaweza kuyazima kwenye menyu iliyo juu."
+ "Live captions are on. What you both say appears as text. You can turn them off in the menu at the top.": "Maandishi ya moja kwa moja yamewashwa. Mnachosema kinaonekana kama maandishi. Unaweza kuyazima kwenye menyu iliyo juu.",
+ "Block this person?": "Umzuie mtu huyu?",
+ "Only for someone who is abusive or a fraud. The call ends, and they cannot ask for help again for 30 days. They will not be told.": "Kwa mnyanyasaji au tapeli tu. Simu itaisha na hataweza kuomba msaada tena kwa siku 30. Hataambiwa.",
+ "Keep helping them": "Endelea kumsaidia",
+ "Block this person": "Mzuie mtu huyu"
 }

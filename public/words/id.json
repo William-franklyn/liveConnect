@@ -49,9 +49,7 @@
  "Yes, resolved": "Ya, selesai",
  "No, not resolved": "Belum selesai",
  "Keep talking": "Lanjut bicara",
- "Is this person abusive or a fraud? They will not be told that you blocked them.": "Apakah orang ini kasar atau penipu? Ia tidak akan diberi tahu bahwa Anda memblokirnya.",
  "Also block their whole internet connection for 1 hour. This can lock out other guests on the same Wi-Fi.": "Blokir juga seluruh koneksi internetnya selama 1 jam. Tamu lain di Wi-Fi yang sama bisa ikut terblokir.",
- "End and block this device": "Akhiri dan blokir perangkat ini",
  "Staff": "Staf",
  "Staff dashboard": "Dasbor staf",
  "Customers from many countries: open their page in the language of their own phone.": "Pelanggan dari banyak negara: buka halaman mereka dalam bahasa ponsel masing-masing.",
@@ -424,5 +422,9 @@
  "More": "Lainnya",
  "Turn captions off": "Matikan teks",
  "Turn captions on": "Nyalakan teks",
- "Live captions are on. What you both say appears as text. You can turn them off in the menu at the top.": "Teks langsung menyala. Ucapan kalian muncul sebagai teks. Anda bisa mematikannya di menu atas."
+ "Live captions are on. What you both say appears as text. You can turn them off in the menu at the top.": "Teks langsung menyala. Ucapan kalian muncul sebagai teks. Anda bisa mematikannya di menu atas.",
+ "Block this person?": "Blokir orang ini?",
+ "Only for someone who is abusive or a fraud. The call ends, and they cannot ask for help again for 30 days. They will not be told.": "Hanya untuk orang yang kasar atau menipu. Panggilan berakhir dan ia tidak bisa meminta bantuan lagi selama 30 hari. Ia tidak akan diberi tahu.",
+ "Keep helping them": "Tetap bantu",
+ "Block this person": "Blokir orang ini"
 }

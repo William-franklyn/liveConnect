@@ -177,7 +177,7 @@ It is each person's own choice, and **Remove my photo** takes it away at once. T
 
 Customers see the terms first and press **I agree, continue** to reach the form. The text is in `public/help.html`. When you change it, also change the date in `TERMS` in `server/app.js`, because every request saves which version the customer agreed to. Have a lawyer read the terms before real use.
 
-During a call, what both people say appears as text, with the right name, on screen and in the chat. The three-dot menu at the top turns it off or on. The menu is not there when nobody in the call can write captions.
+During a call, what both people say appears as text, with the right name, on screen and in the chat. The three-dot menu at the top turns it off or on. That choice is not there when nobody in the call can write captions.
 
 - One person must be on a **computer with Chrome or Edge**, version 135 or newer. That computer writes down both voices, so a person on a phone sees captions too. With two phones there are no captions.
 - Each voice is written down in the language that person chose in the language menu.
@@ -185,7 +185,7 @@ During a call, what both people say appears as text, with the right name, on scr
 
 ## Blocking someone
 
-In a call, press **End**, then **End and block this device**. That browser cannot start a request for 30 days, and anything else it had waiting stops. The person is not told.
+In a call, open the three-dot menu at the top and press **Block this person**. It is kept away from **End** on purpose, and asks once more first. The call ends. That browser cannot start a request for 30 days, and anything else it had waiting stops. The person is not told.
 
 Everyone on a hotel's Wi-Fi shares one internet address, so blocking by address could lock out every guest. That is why it is a separate checkbox and lasts only 1 hour.
 

@@ -287,12 +287,14 @@ function update(s) {
     if (sessionId && sessionId !== session.id) call.stop();
     call.start(s.iceServers);
     call.setLanguages(s.languages);
+    $('btn-block').hidden = !!me.byLink;
     call.setCaptions(s.captions);
     sessionId = session.id;
     drawEscalation();
   } else if (sessionId) {
     call.stop();
     $('end-dialog').close();
+    $('block-dialog').close();
     $('esc-dialog').close();
     sessionId = null;
     if (s.line.length) alertStaff('Next in your line'); // the call is over, someone is waiting for you
@@ -450,9 +452,13 @@ $('end-yes').onclick = () => link.send({ type: 'end', resolved: true });
 $('end-no').onclick = () => link.send({ type: 'end', resolved: false });
 $('block-yes').onclick = () => link.send({ type: 'block', network: $('block-network').checked });
 $('btn-end').onclick = () => {
-  $('block-form').hidden = !!state.me.byLink;
-  $('block-network').checked = false;
   $('end-dialog').showModal();
+};
+// Blocking is rare and serious, so it lives in the menu, far from ending a call.
+$('btn-block').onclick = () => {
+  $('more').open = false;
+  $('block-network').checked = false;
+  $('block-dialog').showModal();
 };
 $('copy-link').onclick = async () => {
   try {
