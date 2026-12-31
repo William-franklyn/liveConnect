@@ -520,3 +520,8 @@ html:not([lang="en"]) .offer > div { flex-basis: 100%; }
 #who { max-height: max(130px, 100dvh - 690px); }
 #asks:not(:empty) { margin-top: 10px; }
 @media (max-width: 899px) { #signin:has(#people:not([hidden])) h1 { margin-top: 30px; } }
+
+/* A picture on full screen: the words stay readable on top of it, above the name. */
+.has-max .float { position: fixed; z-index: 21; inset: auto 0 auto 0; top: calc(var(--app-top) + var(--app-h) - 58px - env(safe-area-inset-bottom)); bottom: auto; width: auto; max-width: none; margin: 0; padding: 0 14px; transform: translateY(-100%); pointer-events: none; }
+.has-max .float button { pointer-events: auto; }
+.has-max #mic-hint { display: none; }
