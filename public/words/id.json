@@ -434,5 +434,14 @@
  "The speech service does not know this language.": "Layanan suara tidak mengenal bahasa ini.",
  "Captions hear a voice but get no words. Check that both of you chose the language you speak.": "Suara terdengar, tetapi kata-katanya tidak dikenali. Pastikan kalian berdua memilih bahasa yang dipakai.",
  "No captions yet: both microphones are off.": "Belum ada teks: kedua mikrofon mati.",
- "Captions expect {a} from you and {b} from them.": "Teks menunggu {a} dari Anda dan {b} dari lawan bicara."
+ "Captions expect {a} from you and {b} from them.": "Teks menunggu {a} dari Anda dan {b} dari lawan bicara.",
+ "Write it for me": "Tuliskan untuk saya",
+ "Chrome can write this from the chat. The first time it downloads a large file.": "Chrome bisa menulis ini dari obrolan. Pertama kali akan mengunduh berkas besar.",
+ "Reading the chat": "Membaca obrolan",
+ "Downloading, {n}%": "Mengunduh, {n}%",
+ "Written from the chat. Check it before you send it.": "Ditulis dari obrolan. Periksa sebelum mengirim.",
+ "Could not write it this time. Please write a short note.": "Kali ini gagal. Silakan tulis catatan singkat.",
+ "Problem:": "Masalah:",
+ "Tried:": "Sudah dicoba:",
+ "Now:": "Sekarang:"
 }

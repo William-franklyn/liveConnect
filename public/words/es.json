@@ -434,5 +434,14 @@
  "The speech service does not know this language.": "El servicio de voz no conoce este idioma.",
  "Captions hear a voice but get no words. Check that both of you chose the language you speak.": "Los subtítulos oyen una voz, pero no reconocen palabras. Comprueba que ambos eligieron el idioma que hablan.",
  "No captions yet: both microphones are off.": "Aún no hay subtítulos: los dos micrófonos están apagados.",
- "Captions expect {a} from you and {b} from them.": "Los subtítulos esperan {a} de tu parte y {b} de la otra persona."
+ "Captions expect {a} from you and {b} from them.": "Los subtítulos esperan {a} de tu parte y {b} de la otra persona.",
+ "Write it for me": "Escribirla por mí",
+ "Chrome can write this from the chat. The first time it downloads a large file.": "Chrome puede escribirla a partir del chat. La primera vez descarga un archivo grande.",
+ "Reading the chat": "Leyendo el chat",
+ "Downloading, {n}%": "Descargando, {n} %",
+ "Written from the chat. Check it before you send it.": "Escrita a partir del chat. Revísala antes de enviarla.",
+ "Could not write it this time. Please write a short note.": "Esta vez no se pudo escribir. Escribe una nota breve.",
+ "Problem:": "Problema:",
+ "Tried:": "Ya se probó:",
+ "Now:": "Ahora:"
 }

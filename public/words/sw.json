@@ -434,5 +434,14 @@
  "The speech service does not know this language.": "Huduma ya sauti haijui lugha hii.",
  "Captions hear a voice but get no words. Check that both of you chose the language you speak.": "Sauti inasikika lakini maneno hayatambuliwi. Hakikisha nyote wawili mmechagua lugha mnayozungumza.",
  "No captions yet: both microphones are off.": "Bado hakuna maandishi: maikrofoni zote mbili zimezimwa.",
- "Captions expect {a} from you and {b} from them.": "Maandishi yanatarajia {a} kutoka kwako na {b} kutoka kwake."
+ "Captions expect {a} from you and {b} from them.": "Maandishi yanatarajia {a} kutoka kwako na {b} kutoka kwake.",
+ "Write it for me": "Niandikie",
+ "Chrome can write this from the chat. The first time it downloads a large file.": "Chrome inaweza kuandika hili kutoka kwenye ujumbe. Mara ya kwanza itapakua faili kubwa.",
+ "Reading the chat": "Inasoma ujumbe",
+ "Downloading, {n}%": "Inapakua, {n}%",
+ "Written from the chat. Check it before you send it.": "Imeandikwa kutoka kwenye ujumbe. Ihakiki kabla ya kutuma.",
+ "Could not write it this time. Please write a short note.": "Imeshindikana safari hii. Tafadhali andika ujumbe mfupi.",
+ "Problem:": "Tatizo:",
+ "Tried:": "Tumejaribu:",
+ "Now:": "Sasa:"
 }

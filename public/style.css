@@ -265,7 +265,7 @@ dialog form { display: grid; gap: 10px; margin-top: 20px; }
 #esc-dialog form { margin: 0; gap: 14px; }
 #esc-dialog label { font-weight: 600; }
 #esc-dialog textarea { margin-top: 7px; font-weight: 400; }
-#esc-people, #esc-list { display: grid; gap: 2px; max-height: 34vh; overflow-y: auto; }
+#esc-people, #esc-list { display: grid; gap: 2px; max-height: min(34vh, max(120px, 100dvh - 580px)); overflow-y: auto; }
 #esc-people label { display: flex; align-items: center; gap: 12px; min-height: 46px; padding: 0 4px; font-weight: 500; cursor: pointer; }
 #esc-people input { flex: none; width: 22px; height: 22px; margin: 0; accent-color: #000; }
 #esc-people span { flex: 1; display: flex; justify-content: space-between; gap: 12px; }
@@ -531,3 +531,7 @@ html:not([lang="en"]) .offer > div { flex-basis: 100%; }
 .readable h3 { margin: 0 0 8px; font-size: 14px; font-weight: 650; }
 .readable p { margin: 0 0 8px; font-size: 15px; line-height: 1.4; overflow-wrap: anywhere; }
 .readable b { display: block; color: var(--slate); font-size: 13px; font-weight: 600; }
+#ai { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: -4px 0 0; color: var(--slate); font-size: 14px; line-height: 1.4; }
+#ai[hidden] { display: none; }
+#ai button { flex: none; min-height: 40px; width: auto; padding: 0 14px; font-size: 14px; }
+#asks .note, #esc-sent-note, #join-note, #request-handover { white-space: pre-line; }

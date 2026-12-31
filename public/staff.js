@@ -1,6 +1,7 @@
 // staff.js : the dashboard for front desk and backup staff.
 import { currentLanguage, ready, setLanguage, t } from '/i18n.js';
-import { COMPLETE, LANGUAGES, fillLanguages } from '/languages.js';
+import { COMPLETE, LANGUAGES, fillLanguages, language } from '/languages.js';
+import { canSummarize, summarize } from '/summary.js';
 import { Call, connect, initials, readJson } from '/call.js';
 
 const $ = (id) => document.getElementById(id);
@@ -570,9 +571,55 @@ $('btn-escalate').onclick = () => {
     $('esc-error').textContent = '';
     $('esc-form').hidden = false;
     $('esc-status').hidden = true;
+    offerSummary();
   }
   $('esc-dialog').showModal();
 };
+// The note writes itself from the chat, where this computer can do that.
+let writing = null;
+async function offerSummary() {
+  writing?.abort();
+  $('ai').hidden = true;
+  const code = currentLanguage();
+  const able = call.transcript().length >= 2 ? await canSummarize(code) : 'no';
+  if (able === 'no' || !$('esc-dialog').open || $('esc-form').hidden) return;
+  $('ai').hidden = false;
+  $('ai-go').hidden = able === 'ready';
+  $('ai-text').textContent = able === 'ready' ? '' : 'Chrome can write this from the chat. The first time it downloads a large file.';
+  if (able === 'ready') writeSummary();
+}
+async function writeSummary() {
+  const mine = (writing = new AbortController());
+  const box = $('esc-note');
+  const code = currentLanguage();
+  $('ai-go').hidden = true;
+  $('ai-text').textContent = 'Reading the chat';
+  try {
+    const { category, description } = state.session;
+    const s = await summarize({
+      lines: call.transcript(), about: [category, description].filter(Boolean).join('. '), code, languageName: language(code).name,
+      signal: AbortSignal.any([mine.signal, AbortSignal.timeout(10 * 60_000)]),
+      onProgress: (percent) => { if (writing === mine && percent < 100) $('ai-text').textContent = `Downloading, ${percent}%`; else if (writing === mine) $('ai-text').textContent = 'Reading the chat'; },
+    });
+    if (writing !== mine || box.value.trim()) return; // they started writing it themselves
+    const note = [s.problem && `${t('Problem:')} ${s.problem}`, s.tried && `${t('Tried:')} ${s.tried}`, s.now && `${t('Now:')} ${s.now}`].filter(Boolean).join('\n');
+    if (!note) throw new Error('nothing to say');
+    box.value = note.slice(0, 500);
+    $('ai-text').textContent = 'Written from the chat. Check it before you send it.';
+  } catch (err) {
+    if (writing !== mine) return;
+    console.warn('[summary]', err);
+    $('ai-text').textContent = 'Could not write it this time. Please write a short note.';
+  }
+}
+$('ai-go').onclick = writeSummary;
+$('esc-note').oninput = () => { // my own words win
+  if (!writing) return;
+  writing.abort();
+  writing = null;
+  $('ai').hidden = true;
+};
+$('esc-dialog').onclose = () => { writing?.abort(); writing = null; };
 $('esc-more').onclick = () => $('esc-dialog').showModal();
 $('esc-send').onclick = () => {
   const picked = [...document.querySelectorAll('#esc-people input:checked')].map((b) => b.value);

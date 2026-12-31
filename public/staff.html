@@ -145,7 +145,8 @@
   <form id="esc-form" method="dialog">
     <h2>Ask for help</h2>
     <p>The customer does not see this. You stay in the call until you hand over.</p>
-    <label>What do you need help with?<textarea id="esc-note" maxlength="500" rows="3" placeholder="Cannot log in. Reset the password twice already."></textarea></label>
+    <label>What do you need help with?<textarea id="esc-note" maxlength="500" rows="4" placeholder="Cannot log in. Reset the password twice already."></textarea></label>
+    <p id="ai" hidden><span id="ai-text" role="status"></span><button type="button" id="ai-go" hidden>Write it for me</button></p>
     <fieldset><legend>Who should it ring for?</legend><div id="esc-people"></div></fieldset>
     <p id="esc-error" class="error" role="alert"></p>
     <button type="button" id="esc-send" class="primary">Ring everyone selected</button>

@@ -434,5 +434,14 @@
  "The speech service does not know this language.": "Konuşma hizmeti bu dili bilmiyor.",
  "Captions hear a voice but get no words. Check that both of you chose the language you speak.": "Ses duyuluyor ama yazıya dökülemiyor. İkinizin de konuştuğu dili seçtiğinden emin olun.",
  "No captions yet: both microphones are off.": "Henüz altyazı yok: iki mikrofon da kapalı.",
- "Captions expect {a} from you and {b} from them.": "Altyazının beklediği diller: siz {a}, karşı taraf {b}."
+ "Captions expect {a} from you and {b} from them.": "Altyazının beklediği diller: siz {a}, karşı taraf {b}.",
+ "Write it for me": "Benim için yaz",
+ "Chrome can write this from the chat. The first time it downloads a large file.": "Chrome bunu yazışmadan yazabilir. İlk seferinde büyük bir dosya indirir.",
+ "Reading the chat": "Yazışma okunuyor",
+ "Downloading, {n}%": "İndiriliyor, %{n}",
+ "Written from the chat. Check it before you send it.": "Yazışmadan yazıldı. Göndermeden önce kontrol edin.",
+ "Could not write it this time. Please write a short note.": "Bu sefer yazılamadı. Lütfen kısa bir not yazın.",
+ "Problem:": "Sorun:",
+ "Tried:": "Denenenler:",
+ "Now:": "Şu an:"
 }

@@ -434,5 +434,14 @@
  "The speech service does not know this language.": "语音服务不支持这种语言。",
  "Captions hear a voice but get no words. Check that both of you chose the language you speak.": "能听到声音，但识别不出文字。请确认双方都选择了自己所说的语言。",
  "No captions yet: both microphones are off.": "暂无字幕：双方的麦克风都关着。",
- "Captions expect {a} from you and {b} from them.": "字幕识别的语言：您说{a}，对方说{b}。"
+ "Captions expect {a} from you and {b} from them.": "字幕识别的语言：您说{a}，对方说{b}。",
+ "Write it for me": "帮我写",
+ "Chrome can write this from the chat. The first time it downloads a large file.": "Chrome 可以根据聊天内容撰写。首次使用时会下载一个较大的文件。",
+ "Reading the chat": "正在阅读聊天内容",
+ "Downloading, {n}%": "正在下载，{n}%",
+ "Written from the chat. Check it before you send it.": "已根据聊天内容撰写，发送前请核对。",
+ "Could not write it this time. Please write a short note.": "这次没能写好，请写一句简短说明。",
+ "Problem:": "问题：",
+ "Tried:": "已尝试：",
+ "Now:": "目前："
 }

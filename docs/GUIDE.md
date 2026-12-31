@@ -103,6 +103,16 @@ The first one to press **Join** gets it. It stops ringing for the others, who se
 
 **The list is a queue.** People who can ring now come first, and whoever was picked last goes to the back, so the same engineer is not asked every time.
 
+### The note can write itself
+
+On a computer with Chrome, the note is written from the chat when you press **Escalate**: the problem, what was tried and where it stands. Read it and correct it, then choose who to ring. Nothing is sent until you do, and if you start typing, your own words stay.
+
+- It is free and needs no key. A small AI model inside Chrome does the work, so the chat is not sent to an AI company.
+- The first time, press **Write it for me**. Chrome downloads the model once. It needs about 22 GB of free disk space, and either a graphics card with more than 4 GB of memory or 16 GB of RAM.
+- It only knows what is in the chat, so spoken words count when live captions are on.
+- It works when the app is in English, Spanish, French or German. On phones and other computers the line does not appear, and you write the note yourself.
+- It can make mistakes. That is why a person always checks it.
+
 ### People who cannot be rung
 
 Someone who is switched off or has no phone connected gets an email with a private link, if you gave their address and set up email below. Without that, the list shows **Copy link** for that one person.
@@ -211,6 +221,7 @@ It uses the admin PIN and only opens on the laptop or its Wi-Fi.
 | `server/tailscale.js`, `server/tunnel.js` | The two ways to get a public address |
 | `server/reach.js` | Waits until a new public link really works before showing it |
 | `server/push.js`, `public/sw.js` | Alerts on phones: sending them, and showing them on the phone |
+| `public/summary.js` | Writes the escalation note from the chat, inside Chrome |
 | `server/notify.js` | Sends escalation links by email and Slack |
 | `server/db.js` | Tables (SQLite, built into Node) and staff keys |
 | `server/app.js` | Serves pages and the small API |

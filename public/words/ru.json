@@ -434,5 +434,14 @@
  "The speech service does not know this language.": "Служба распознавания не знает этот язык.",
  "Captions hear a voice but get no words. Check that both of you chose the language you speak.": "Голос слышен, но слова не распознаются. Проверьте, что вы оба выбрали язык, на котором говорите.",
  "No captions yet: both microphones are off.": "Субтитров пока нет: оба микрофона выключены.",
- "Captions expect {a} from you and {b} from them.": "Языки субтитров: вы {a}, собеседник {b}."
+ "Captions expect {a} from you and {b} from them.": "Языки субтитров: вы {a}, собеседник {b}.",
+ "Write it for me": "Написать за меня",
+ "Chrome can write this from the chat. The first time it downloads a large file.": "Chrome может написать это по переписке. В первый раз он загрузит большой файл.",
+ "Reading the chat": "Читаем переписку",
+ "Downloading, {n}%": "Загрузка, {n}%",
+ "Written from the chat. Check it before you send it.": "Написано по переписке. Проверьте перед отправкой.",
+ "Could not write it this time. Please write a short note.": "В этот раз не получилось. Напишите короткую заметку сами.",
+ "Problem:": "Проблема:",
+ "Tried:": "Уже пробовали:",
+ "Now:": "Сейчас:"
 }

@@ -416,6 +416,7 @@ export class Call {
     const w = this.words.get(id);
     if (!w) return;
     w.done = true;
+    w.translated = text;
     w.node.textContent = text;
     const small = document.createElement('small');
     small.translate = false;
@@ -558,6 +559,10 @@ export class Call {
     }
     this.unread = 0;
     $('unread').hidden = $('chat-peek').hidden = true;
+  }
+  // Everything said and written so far, in my language where it was translated.
+  transcript() {
+    return [...this.words.values()].map((w) => ({ who: w.mine ? 'Agent' : 'Customer', text: w.translated || w.text }));
   }
   addChat(text, who, { id = null, at = Date.now(), name = null, spoken = false } = {}) {
     const p = document.createElement('p');

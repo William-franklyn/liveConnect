@@ -80,7 +80,7 @@ Everyone is added once on the admin page, with a name and a role. The list works
 | :--- | :--- | :--- |
 | Works in the browser, on any phone | Phone rings until someone accepts, even with the app closed | Silent Activity page |
 | Chat, voice, video, screen sharing from a computer | Accept, Decline or Hold for me | Alert when nobody answers in 40 seconds |
-| Sees who is being asked and their place in line | Escalate to a specialist with a private note | Rings answered and missed, per person |
+| Sees who is being asked and their place in line | Escalate to a specialist with a private note, written from the chat on a computer with Chrome | Rings answered and missed, per person |
 | Live captions of the call, with an off switch | Installs on the home screen, no app store | Own chain, names, topics and times. Block abusive callers |
 
 **In your company's own language.** The person who sets liveConnect up picks the language, and the whole app is in it: English, Turkish, Spanish, Russian, Indonesian, French, German, Chinese or Swahili. Anyone can still switch for themselves, and calls between two languages are translated live.
