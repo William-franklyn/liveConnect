@@ -151,9 +151,6 @@ legend { padding: 0; margin-bottom: 10px; }
   body { background: #000; }
   #backdrop { bottom: auto; height: 58vh; height: 58svh; }
   #backdrop::after { background: linear-gradient(#0009, #0000 26%, #0000 48%, #000000c4 82%, #000); }
-  .guest #ask { margin-top: 0; }
-  .guest .intro { min-height: calc(47vh - 68px); min-height: calc(47svh - 68px); align-content: end; }
-  .guest .center, #signin, #join { margin-top: 36vh; margin-top: 36svh; }
   .desk { margin: 14px auto 24px; gap: 12px; }
   .desk aside { gap: 12px; }
 }
@@ -388,7 +385,6 @@ dialog form { display: grid; gap: 10px; margin-top: 20px; }
 .guest #terms { margin-top: 24px; }
 #terms ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 14px; }
 #terms li { padding-left: 16px; border-left: 3px solid #000; line-height: 1.45; }
-@media (max-width: 899px) { .guest #terms { margin-top: 14px; } }
 
 /* ---------- live captions ---------- */
 .call-top > div { flex: 1; }
@@ -399,3 +395,27 @@ dialog form { display: grid; gap: 10px; margin-top: 20px; }
 #captions b { margin-right: 8px; font-weight: 650; color: #bdbdbd; }
 #chat-log .spoken { background: none; box-shadow: inset 0 0 0 1px #d4d4d4; color: #000; }
 #staff-terms { margin: 0; }
+
+/* ---------- customer screens sit in the middle of a phone, with the city behind all of it ---------- */
+@media (max-width: 899px) {
+  .guest { display: flex; flex-direction: column; min-height: 100vh; min-height: 100dvh; padding-bottom: max(16px, env(safe-area-inset-bottom)); }
+  .guest .bar { flex: none; }
+  .guest .center, .guest #terms, .guest #ask { margin-block: auto; } /* "auto" centers, and a tall one simply starts at the top */
+  .guest #ask { gap: 16px; }
+  .guest .intro { gap: 8px; justify-items: center; text-align: center; }
+  .guest .intro h1 { font-size: 25px; }
+  .guest .sheet { gap: 13px; padding: 18px 18px 16px; }
+  .guest #categories { grid-template-columns: 1fr 1fr; gap: 8px; }
+  .guest #categories label:last-child:nth-child(odd) { grid-column: 1 / -1; }
+  .guest #categories span { min-height: 46px; padding: 6px 12px; line-height: 1.3; }
+  .guest #terms ul { gap: 11px; }
+  .guest #done { text-align: center; }
+  .guest #done .logo { margin-inline: auto; }
+  .guest #done .actions { justify-content: center; }
+  .guest .presence { text-align: left; }
+  .guest #ask .pair { gap: 12px; }
+  .guest #description { height: 50px; }
+  .guest .pair input { min-height: 44px; }
+  body:has(.guest) #backdrop { bottom: 0; height: auto; }
+  body:has(.guest):not(.in-call) #backdrop::after { background: linear-gradient(#0009, #00000059 26%, #00000073); }
+}
