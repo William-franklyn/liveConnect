@@ -193,6 +193,7 @@ function update(s) {
   $('my-title').textContent = ready ? 'You are available' : on ? 'One more step' : 'You are away';
   $('my-state').textContent = ready ? (me.isLast ? 'You are the last step. A request only reaches you when nobody before you took it.' : me.canRing ? 'New requests ring here and on your phone, even when the app is closed.' : isApp ? 'Alerts are off, so requests only ring while this app is open.' : 'New requests ring here.') : on ? 'Agree to be on call to receive requests.' : 'Switch on to receive requests.';
   $('toggle-status').setAttribute('aria-checked', on);
+  drawFace(me);
   $('opt-in').hidden = !me.mustAgree;
   $('toggle-opt-in').textContent = me.optedIn ? 'Stop being on call' : 'I agree, add me';
   $('toggle-opt-in').className = me.optedIn ? '' : 'primary';
@@ -244,6 +245,35 @@ call.onInterpreter = async (toMine) => {
   const text = described;
   const mine = await toMine(text).catch(() => null);
   if (mine && described === text) $('request-text').replaceChildren(mine, el('small', text));
+};
+// ---------------- my photo on the company's website ----------------
+// Only after someone chooses it themselves, and only while they are available.
+let faceShown;
+function drawFace(me) {
+  $('face').hidden = !!me.byLink;
+  if (faceShown === me.photo) return;
+  faceShown = me.photo;
+  $('face').replaceChildren(me.photo ? Object.assign(new Image(), { src: me.photo, alt: '' }) : el('span', '+'));
+  $('face-remove').hidden = !me.photo;
+  $('face-text').textContent = me.photo ? 'Your photo is on the website whenever you are available.' : "When you are available, visitors of your company's website see your photo and your first name. Only add it if you are happy with that.";
+}
+$('face').onclick = () => $('face-dialog').showModal();
+$('face-choose').onclick = () => $('face-file').click();
+$('face-remove').onclick = () => { link.send({ type: 'photo', jpeg: null }); $('face-dialog').close(); };
+$('face-file').onchange = async () => {
+  const file = $('face-file').files[0];
+  $('face-file').value = '';
+  if (!file) return;
+  try {
+    // Cut to a small square here. That also drops the hidden details phones put
+    // in photos, such as the place where they were taken.
+    const img = await createImageBitmap(file);
+    const side = Math.min(img.width, img.height);
+    const c = Object.assign(document.createElement('canvas'), { width: 192, height: 192 });
+    c.getContext('2d').drawImage(img, (img.width - side) / 2, (img.height - side) / 3, side, side, 0, 0, 192, 192);
+    link.send({ type: 'photo', jpeg: c.toDataURL('image/jpeg', 0.82).split(',')[1] });
+    $('face-dialog').close();
+  } catch { toast('That photo could not be used. Try another one.'); }
 };
 // Separate pieces, so each one can be translated on its own.
 const drawTrail = (box, trail = []) => {

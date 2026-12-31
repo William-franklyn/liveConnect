@@ -391,5 +391,17 @@
  "Hong Kong": "Hong Kong",
  "Shanghai": "Shanghai",
  "Sydney": "Sydney",
- "Chicago": "Chicago"
+ "Chicago": "Chicago",
+ "Be fair to our team.": "Hargai tim kami.",
+ "This is for real requests. If you use it to harass, threaten or cheat people, you can be blocked and you are responsible for what follows.": "Layanan ini untuk permintaan sungguhan. Jika Anda memakainya untuk mengganggu, mengancam, atau menipu orang, Anda bisa diblokir dan bertanggung jawab atas akibatnya.",
+ "{name} is online now": "{name} sedang online",
+ "Your photo on the website": "Foto Anda di situs web",
+ "When you are available, visitors of your company's website see your photo and your first name. Only add it if you are happy with that.": "Saat Anda siap menerima, pengunjung situs web perusahaan melihat foto dan nama depan Anda. Tambahkan hanya jika Anda setuju.",
+ "Choose a photo": "Pilih foto",
+ "Remove my photo": "Hapus foto saya",
+ "Your photo is on the website whenever you are available.": "Foto Anda tampil di situs web setiap kali Anda siap menerima.",
+ "That photo could not be used. Try another one.": "Foto itu tidak bisa dipakai. Coba yang lain.",
+ "Cannot reach liveConnect": "liveConnect tidak dapat dihubungi",
+ "Check your internet. If liveConnect was restarted with a new address, remove this app and scan the new code.": "Periksa internet Anda. Jika alamat liveConnect sudah berganti, hapus aplikasi ini lalu pindai kode yang baru.",
+ "Try again": "Coba lagi"
 }

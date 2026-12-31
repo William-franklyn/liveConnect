@@ -59,7 +59,7 @@ async function apply(code) {
   sweep(document.documentElement);
   for (const s of document.querySelectorAll('select[data-language]')) s.value = code;
   // Phone alerts arrive while the app is closed, so leave the book where they can find it.
-  if (isStaff) caches?.open('words').then((c) => c.put('/words', new Response(JSON.stringify(book)))).catch(() => {});
+  if (isStaff) self.caches?.open('words').then((c) => c.put('/words', new Response(JSON.stringify(book)))).catch(() => {});
 }
 
 // "keep" is false while someone is setting up the company: then it is not a personal choice.

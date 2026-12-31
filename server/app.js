@@ -20,7 +20,7 @@ const PUBLIC = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'pu
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.webp': 'image/webp', '.png': 'image/png', '.json': 'application/json', '.webmanifest': 'application/manifest+json' };
 // Change this date whenever the terms in public/help.html change. Every request
 // saves which version the customer agreed to.
-const TERMS = '2026-12-30b';
+const TERMS = '2026-12-30c';
 
 const PAGES = { '/': 'index.html', '/help': 'help.html', '/admin': 'staff.html', '/staff': 'staff.html', '/join': 'staff.html', '/app': 'staff.html', '/activity': 'activity.html' };
 // The words under the button on the company's own website.
@@ -38,6 +38,7 @@ const HEADERS = {
 
 export function createApp({ org, dbFile, newKeys = false, tls = null, iceServers = [], timing = {}, notify = {}, pusher = null }) {
   checkOrg(org);
+  org = { ...org }; // our own copy: the language can change while we run
   const db = openDb(dbFile);
   const issuedKeys = syncStaff(db, org, { newKeys });
   const desk = new Desk(db, org);
@@ -77,7 +78,14 @@ export function createApp({ org, dbFile, newKeys = false, tls = null, iceServers
       res.setHeader('access-control-allow-origin', '*'); // the widget asks from the hotel's own website
       const status = desk.availability();
       const t = wordsFor(org.language);
-      return json(res, 200, { status, title: t('Talk to a human'), text: t(WIDGET[status]) });
+      const face = desk.face();
+      return json(res, 200, { status, title: t('Talk to a human'), text: t(face ? `${face.name} is online now` : WIDGET[status]), photo: face ? face.photo : null });
+    }
+    if (req.method === 'GET' && pathname.startsWith('/photo/')) {
+      const jpeg = desk.photo(pathname.slice(7));
+      if (!jpeg) return json(res, 404, { error: 'Not found' });
+      res.writeHead(200, { ...HEADERS, 'content-type': 'image/jpeg', 'cross-origin-resource-policy': 'cross-origin' });
+      return res.end(jpeg);
     }
     // Admin page: check the PIN, then say who you can sign in as.
     if (req.method === 'POST' && pathname === '/api/admin') {

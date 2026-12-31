@@ -391,5 +391,17 @@
  "Hong Kong": "Hong Kong",
  "Shanghai": "Şanghay",
  "Sydney": "Sidney",
- "Chicago": "Şikago"
+ "Chicago": "Şikago",
+ "Be fair to our team.": "Ekibimize saygılı olun.",
+ "This is for real requests. If you use it to harass, threaten or cheat people, you can be blocked and you are responsible for what follows.": "Bu hizmet gerçek talepler içindir. İnsanları rahatsız etmek, tehdit etmek veya dolandırmak için kullanırsanız engellenebilirsiniz ve sonuçlarından siz sorumlu olursunuz.",
+ "{name} is online now": "{name} şu anda çevrimiçi",
+ "Your photo on the website": "Web sitesindeki fotoğrafınız",
+ "When you are available, visitors of your company's website see your photo and your first name. Only add it if you are happy with that.": "Müsait olduğunuzda şirketinizin web sitesini ziyaret edenler fotoğrafınızı ve adınızı görür. Yalnızca bunu istiyorsanız ekleyin.",
+ "Choose a photo": "Fotoğraf seç",
+ "Remove my photo": "Fotoğrafımı kaldır",
+ "Your photo is on the website whenever you are available.": "Müsait olduğunuz sürece fotoğrafınız web sitesinde görünür.",
+ "That photo could not be used. Try another one.": "Bu fotoğraf kullanılamadı. Başka bir tane deneyin.",
+ "Cannot reach liveConnect": "liveConnect'e ulaşılamıyor",
+ "Check your internet. If liveConnect was restarted with a new address, remove this app and scan the new code.": "İnternetinizi kontrol edin. liveConnect yeni bir adresle yeniden başlatıldıysa bu uygulamayı kaldırıp yeni kodu okutun.",
+ "Try again": "Tekrar dene"
 }

@@ -81,6 +81,10 @@ sequenceDiagram
 | Sees who is being asked and their place in line | Escalate to a specialist with a private note | Rings answered and missed, per person |
 | Live captions of the call, with an off switch | Installs on the home screen, no app store | Own chain, names, topics and times. Block abusive callers |
 
+**In your company's own language.** The person who sets liveConnect up picks the language, and the whole app is in it: English, Turkish, Spanish, Russian, Indonesian, French, German, Chinese or Swahili. Anyone can still switch for themselves, and calls between two languages are translated live.
+
+**A real face on your website.** Staff can show their photo, so visitors see "Amina is online now" and tap to talk.
+
 ## Try it
 
 You need [Node.js](https://nodejs.org) 22.13 or newer.
@@ -164,7 +168,8 @@ Made with plain JavaScript, Node.js, WebSockets, WebRTC, Web Push and SQLite. No
 - The admin PIN is `0000` and everyone can read it here. It is refused from the internet, but real staff accounts must replace it before real use.
 - Customer identity is not checked, and stored requests are not deleted automatically yet.
 - One server runs one company at a time.
-- The terms are a plain-language draft, not checked by a lawyer.
+- The terms are a plain-language draft, not checked by a lawyer in any language.
+- Live translation needs one person on a computer with Chrome 138 or newer, or Edge. It can make mistakes.
 - Captions need one person in the call to be on a computer with Chrome or Edge 135 or newer. They can contain mistakes.
 - Phones cannot share their screen from a browser, and alerts cannot ring through silent mode. Both need a real app.
 

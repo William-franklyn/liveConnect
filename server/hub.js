@@ -134,6 +134,12 @@ export class Hub {
 
   fromStaff(id, msg) {
     if (msg.type === 'status') return this.desk.setStatus(id, msg.status);
+    if (msg.type === 'photo') {
+      if (this.desk.staff(id).step === BY_LINK) return;
+      if (!this.askLimit.allow(`photo:${id}`)) return send(this.staff.get(id), { type: 'toast', text: 'Too many tries. Please wait a few minutes.' });
+      if (!this.desk.setPhoto(id, msg.jpeg)) send(this.staff.get(id), { type: 'toast', text: 'That photo could not be used. Try another one.' });
+      return this.push();
+    }
     if (msg.type === 'opt_in') return this.desk.setOptIn(id, msg.yes === true);
     if (msg.type.startsWith?.('phone_')) return this.fromPhone(id, msg);
     if (msg.type === 'decline') return this.desk.decline(String(msg.id), id);
@@ -378,6 +384,7 @@ export class Hub {
           canRing: this.desk.ringable(id).length > 0,
           thisPhone: ws.keyHash && this.desk.phone(ws.keyHash) ? (this.desk.phone(ws.keyHash).push ? 'alerts' : 'quiet') : null,
           step: this.desk.org.steps[me.step]?.name || '',
+          photo: this.desk.myPhoto(id),
           mustAgree: !!this.desk.org.steps[me.step]?.mustAgree,
           isLast: me.step === this.desk.last && this.desk.last > 0,
         },

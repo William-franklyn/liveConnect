@@ -391,5 +391,17 @@
  "Hong Kong": "Hong Kong",
  "Shanghai": "Shanghai",
  "Sydney": "Sydney",
- "Chicago": "Chicago"
+ "Chicago": "Chicago",
+ "Be fair to our team.": "Iheshimu timu yetu.",
+ "This is for real requests. If you use it to harass, threaten or cheat people, you can be blocked and you are responsible for what follows.": "Huduma hii ni kwa maombi ya kweli. Ukiitumia kusumbua, kutisha au kutapeli watu, unaweza kuzuiwa na utawajibika kwa matokeo yake.",
+ "{name} is online now": "{name} yuko mtandaoni sasa",
+ "Your photo on the website": "Picha yako kwenye tovuti",
+ "When you are available, visitors of your company's website see your photo and your first name. Only add it if you are happy with that.": "Ukiwa tayari, wanaotembelea tovuti ya kampuni yako huona picha yako na jina lako la kwanza. Iongeze tu kama umeridhia.",
+ "Choose a photo": "Chagua picha",
+ "Remove my photo": "Ondoa picha yangu",
+ "Your photo is on the website whenever you are available.": "Picha yako huonekana kwenye tovuti kila unapokuwa tayari.",
+ "That photo could not be used. Try another one.": "Picha hiyo haikuweza kutumika. Jaribu nyingine.",
+ "Cannot reach liveConnect": "liveConnect haipatikani",
+ "Check your internet. If liveConnect was restarted with a new address, remove this app and scan the new code.": "Angalia mtandao wako. Kama liveConnect ilianzishwa upya kwa anwani mpya, ondoa programu hii kisha uskani msimbo mpya.",
+ "Try again": "Jaribu tena"
 }

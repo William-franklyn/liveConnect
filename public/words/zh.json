@@ -391,5 +391,17 @@
  "Hong Kong": "香港",
  "Shanghai": "上海",
  "Sydney": "悉尼",
- "Chicago": "芝加哥"
+ "Chicago": "芝加哥",
+ "Be fair to our team.": "请善待我们的团队。",
+ "This is for real requests. If you use it to harass, threaten or cheat people, you can be blocked and you are responsible for what follows.": "本服务仅用于真实请求。如果用来骚扰、威胁或欺骗他人，您可能会被屏蔽，并须自行承担后果。",
+ "{name} is online now": "{name} 现在在线",
+ "Your photo on the website": "您在网站上的照片",
+ "When you are available, visitors of your company's website see your photo and your first name. Only add it if you are happy with that.": "您在线时，公司网站的访客会看到您的照片和名字。请仅在您愿意时添加。",
+ "Choose a photo": "选择照片",
+ "Remove my photo": "移除我的照片",
+ "Your photo is on the website whenever you are available.": "您在线时，照片会显示在网站上。",
+ "That photo could not be used. Try another one.": "无法使用这张照片，请换一张。",
+ "Cannot reach liveConnect": "无法连接 liveConnect",
+ "Check your internet. If liveConnect was restarted with a new address, remove this app and scan the new code.": "请检查网络。如果 liveConnect 换了新地址，请移除此应用并扫描新的二维码。",
+ "Try again": "重试"
 }

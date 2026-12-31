@@ -391,5 +391,17 @@
  "Hong Kong": "Hong Kong",
  "Shanghai": "Shanghái",
  "Sydney": "Sídney",
- "Chicago": "Chicago"
+ "Chicago": "Chicago",
+ "Be fair to our team.": "Respeta a nuestro equipo.",
+ "This is for real requests. If you use it to harass, threaten or cheat people, you can be blocked and you are responsible for what follows.": "Esto es para solicitudes reales. Si lo usas para acosar, amenazar o engañar, podemos bloquearte y serás responsable de las consecuencias.",
+ "{name} is online now": "{name} está en línea ahora",
+ "Your photo on the website": "Tu foto en la web",
+ "When you are available, visitors of your company's website see your photo and your first name. Only add it if you are happy with that.": "Cuando estés disponible, quienes visiten la web de tu empresa verán tu foto y tu nombre de pila. Añádela solo si te parece bien.",
+ "Choose a photo": "Elegir una foto",
+ "Remove my photo": "Quitar mi foto",
+ "Your photo is on the website whenever you are available.": "Tu foto aparece en la web siempre que estés disponible.",
+ "That photo could not be used. Try another one.": "No se pudo usar esa foto. Prueba con otra.",
+ "Cannot reach liveConnect": "No hay conexión con liveConnect",
+ "Check your internet. If liveConnect was restarted with a new address, remove this app and scan the new code.": "Comprueba tu internet. Si liveConnect se reinició con otra dirección, elimina esta aplicación y escanea el código nuevo.",
+ "Try again": "Reintentar"
 }

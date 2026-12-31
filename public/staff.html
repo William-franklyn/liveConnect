@@ -78,6 +78,7 @@
       </section>
       <section class="queue">
         <div id="presence">
+          <button id="face" type="button" aria-label="Your photo on the website"></button>
           <div><h1 id="my-title"></h1><p id="my-state"></p></div>
           <button id="toggle-status" role="switch" aria-label="Available for requests"></button>
         </div>
@@ -144,6 +145,12 @@
     <button type="button" id="esc-cancel">Stop asking</button>
     <button class="primary">Back to the call</button>
   </form>
+</dialog>
+<dialog id="face-dialog">
+  <h2>Your photo on the website</h2>
+  <p id="face-text"></p>
+  <input type="file" id="face-file" accept="image/*" hidden>
+  <form method="dialog"><button type="button" id="face-choose" class="primary">Choose a photo</button><button type="button" id="face-remove">Remove my photo</button><button>Close</button></form>
 </dialog>
 <p id="toast" role="status" hidden></p>
 <dialog id="end-dialog">

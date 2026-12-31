@@ -16,6 +16,7 @@ import { activity } from '../server/activity.js';
 import { cleanSubscription } from '../server/push.js';
 import { summarize } from '../server/report.js';
 import { createNotifier, emailText, slackMessage } from '../server/notify.js';
+import { COMPLETE, wordsFor } from '../server/words.js';
 
 const load = (name) => JSON.parse(fs.readFileSync(new URL(`../config/${name}.json`, import.meta.url)));
 const hotel = load('hotel');
@@ -953,4 +954,81 @@ test('block: a whole connection for one hour, only someone you are talking to, a
   assert.equal(desk.isBlocked({ ip: '2.2.2.2' }, t), false, 'no cookie and no address match is not a block');
   desk.forgetAddresses(t + 91 * 86_400_000);
   assert.deepEqual([desk.request(id).ip, desk.request(id).device], [null, null]);
+});
+
+// ---------------- languages ----------------
+const words = new URL('../public/words/', import.meta.url);
+const books = Object.fromEntries(fs.readdirSync(words).map((f) => [f.slice(0, -5), JSON.parse(fs.readFileSync(new URL(f, words)))]));
+
+test('phrase books: every language has every text, with the same gaps', () => {
+  const gaps = (s) => [...s.matchAll(/\{\w+\}/g)].map((m) => m[0]).sort().join();
+  const all = Object.keys(books.tr);
+  assert.deepEqual(COMPLETE.toSorted(), ['en', ...Object.keys(books)].toSorted());
+  for (const [code, book] of Object.entries(books)) {
+    assert.deepEqual(Object.keys(book), all, code);
+    for (const k of all) assert.ok(book[k].trim() && gaps(k) === gaps(book[k]), `${code}: ${k}`);
+  }
+});
+
+test('phrases: gaps are filled and translated, unknown text is left alone', () => {
+  const t = wordsFor('tr');
+  assert.equal(t('Amina picked it up: Something else'), 'Amina talebi aldı: Başka bir konu');
+  assert.equal(t(' Waiting 1 min 5 s '), ' Bekleme süresi: 1 dk 5 sn ');
+  assert.equal(t('Odam soğuk $& {name}'), 'Odam soğuk $& {name}');
+  assert.equal(wordsFor('xx')('Chat'), 'Chat');
+  assert.match(emailText({ from: 'Amina', category: 'Something else', note: 'Chat', link: 'https://l.test/x', minutes: 5, language: 'tr' }), /^Amina bir müşteriyle[\s\S]*Not: Chat\n/, 'what a colleague wrote is not changed');
+});
+
+test('company language: chosen once on the admin page, then every page and the website button have it', async (t) => {
+  const { base } = await start(t);
+  const admin = async (body) => (await fetch(`http://${base}/api/admin`, { method: 'POST', body: JSON.stringify({ pin: '0000', ...body }) })).json();
+  const page = async (p) => (await fetch(`http://${base}${p}`)).text();
+  assert.equal((await admin()).company.language, null, 'nobody has chosen yet');
+  assert.match(await page('/help'), /<html lang="en">/);
+  assert.ok((await admin({ company: { language: '"><script>' } })).error);
+  assert.equal((await admin({ company: { language: 'tr', guests: 'auto' } })).company.language, 'tr');
+  for (const p of ['/', '/help', '/admin', '/activity']) assert.match(await page(p), /<html lang="tr" data-company="tr" data-guests="auto">/);
+  assert.equal((await (await fetch(`http://${base}/api/availability`)).json()).title, 'Bir kişiyle görüşün');
+  assert.equal(org.language, undefined, 'the settings themselves are not changed');
+});
+
+test('translation: one computer translates for both, each side only gets the other one\'s words', async (t) => {
+  const { a, c } = await talking(t);
+  const view = (w) => w.got.findLast((m) => m.type === 'state').languages;
+  c.tell({ type: 'language', code: 'ru' });
+  a.tell({ type: 'language', code: 'tr' });
+  a.tell({ type: 'able', translate: true });
+  await a.until((m) => m.languages?.work);
+  await wait(30);
+  assert.deepEqual([view(a).theirs, view(c).theirs, view(c).possible, view(c).work], ['ru', 'tr', true, false]);
+  c.tell({ type: 'chat', text: 'привет' });
+  const { id } = await a.until((m) => m.type === 'chat');
+  c.tell({ type: 'translation', id, text: 'I am the staff member' }); // not this side's job
+  a.tell({ type: 'translation', id, text: 'merhaba' });
+  a.tell({ type: 'translation', id, text: 'twice' });
+  await wait(60);
+  assert.deepEqual([a, c].map((w) => w.got.filter((m) => m.type === 'translation').map((m) => m.text)), [['merhaba'], []]);
+});
+
+test('photo: shown only while that person is free, first name only, gone when removed', async (t) => {
+  const { base, a, c, app } = await talking(t);
+  const seen = async () => (await fetch(`http://${base}/api/availability`)).json();
+  const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]), Buffer.alloc(200)]).toString('base64');
+  a.tell({ type: 'photo', jpeg: Buffer.from('<svg onload=alert(1)>'.repeat(20)).toString('base64') });
+  await a.until((m) => m.type === 'toast');
+  a.tell({ type: 'photo', jpeg });
+  const { me } = await a.until((m) => m.me?.photo);
+  assert.equal((await seen()).photo, null, 'in a call, so not on the website');
+  a.tell({ type: 'end', resolved: true });
+  await c.until((m) => m.state === 'completed');
+  await wait(40);
+  app.desk.setStatus('desk1', 'available');
+  assert.deepEqual([(await seen()).photo, (await seen()).text], [me.photo, 'Front is online now']);
+  const res = await fetch(`http://${base}${me.photo}`);
+  assert.deepEqual([res.status, res.headers.get('content-type')], [200, 'image/jpeg']);
+  a.tell({ type: 'photo', jpeg: null });
+  await a.until((m) => m.type === 'state' && m.me.photo === null && !m.session);
+  await wait(40);
+  assert.equal((await fetch(`http://${base}${me.photo}`)).status, 404);
+  assert.equal((await seen()).photo, null);
 });

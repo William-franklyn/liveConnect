@@ -129,6 +129,31 @@ The phone rings every 4 seconds until someone accepts. It also stops when you de
 
 After that every start gives the same address. Phones and customers do not need Tailscale. The laptop must stay on, so a real business needs a proper server. If you have another permanent address, use `npm start -- --url https://...`.
 
+## Languages
+
+The first time someone opens the admin page, liveConnect asks **Which language does your company work in?** That choice is saved, and from then on everything is in that language: the staff pages, the customer page, phone alerts, emails, Slack messages and the button on the website. You can change it later with **Company language** on the admin page.
+
+- **Everyone can switch for themselves.** The language menu at the top of every page changes it for that person only. It is remembered in that browser.
+- **Guests from many countries?** Tick the box when you choose the language. The customer page then opens in the language of each customer's own phone.
+- **Complete languages:** English, Turkish, Spanish, Russian, Indonesian, French, German, Chinese (simplified) and Swahili. Other languages in the menu work for translation and captions in a call, and the screens stay in English.
+- The words are written ahead of time in `public/words/*.json`, one file per language: `"English text": "translated text"`. Change a line there to change it in the app. To add a language, copy a file, translate it and add its code to `COMPLETE` in `public/languages.js`. A test checks that no text is missing.
+- Your own topics, team names and labels come from the settings file. Write them in your own language there. You can also set `"language": "tr"` and `"guests": "auto"` in that file and skip the question.
+
+### Live translation in a call
+
+If the two people use different languages, the chat, the captions and what the customer wrote in the form are translated both ways. The original stays visible underneath.
+
+- One person must be on a computer with Chrome (138 or newer) or Edge. That computer translates for both, so a phone works on the other side.
+- The first time, press **Translate** in the bar at the top. The browser downloads the two languages, which can take a while and needs free disk space.
+- It is free and the text is translated on that computer, not sent to a translation company.
+- Chrome cannot translate Swahili at the moment. Edge knows more languages.
+
+## A real face on the website
+
+On the staff page, press the round **+** next to "You are available" and choose a photo. The button on the company's website then shows that photo and "Amina is online now", only while that person is signed in, available and not in a call. The first available person with a photo is shown.
+
+It is each person's own choice, and **Remove my photo** takes it away at once. The photo is cut to a small square in the browser, which also removes the hidden location details phones add.
+
 ## Terms and live captions
 
 Customers see the terms first and press **I agree, continue** to reach the form. The text is in `public/help.html`. When you change it, also change the date in `TERMS` in `server/app.js`, because every request saves which version the customer agreed to. Have a lawyer read the terms before real use.
@@ -136,7 +161,7 @@ Customers see the terms first and press **I agree, continue** to reach the form.
 During a call, what both people say appears as text, with the right name, on screen and in the chat. **Captions on** at the top switches it off or on.
 
 - One person must be on a **computer with Chrome or Edge**, version 135 or newer. That computer writes down both voices, so a person on a phone sees captions too. With two phones there are no captions.
-- The language is English (US). Add `"captionLanguage": "sw-TZ"` at the top of the settings file for Swahili, or any other language code Chrome knows.
+- Each voice is written down in the language that person chose in the language menu.
 - It is free, but the sound goes to Google or Microsoft to be turned into text.
 
 ## Blocking someone

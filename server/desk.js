@@ -85,6 +85,7 @@ export class Desk {
     if (this.assignment(id)) throw new Error('This person is with a customer right now.');
     this.db.prepare("UPDATE staff SET active = 0, status = 'away' WHERE org_id = ? AND id = ?").run(this.org.id, id);
     this.db.prepare('DELETE FROM phones WHERE org_id = ? AND staff_id = ?').run(this.org.id, id);
+    this.setPhoto(id, null);
     for (const r of this.line(id)) this.unhold(r.id, id);
     this.log('staff.removed', { staffId: id });
     this.route();
@@ -151,6 +152,33 @@ export class Desk {
     if (free.length) return 'phone';
     return anyone.length ? 'busy' : 'none';
   }
+  // The face on the company's website: someone who is here right now, is free and
+  // chose to be shown. Only the first name leaves the building.
+  face() {
+    const photo = this.db.prepare('SELECT id FROM photos WHERE org_id = ? AND staff_id = ?');
+    for (const s of this.reachable({ id: '', step: this.last, category: null }).sort((a, b) => a.step - b.step)) {
+      if (this.assignment(s.id) || !this.isOnline(s.id)) continue;
+      const found = photo.get(this.org.id, s.id);
+      if (found) return { name: s.name.split(/\s+/)[0], photo: `/photo/${found.id}` };
+    }
+    return null;
+  }
+  // Small JPEG only, made by our own page. null takes it off the website at once.
+  setPhoto(staffId, base64) {
+    this.db.prepare('DELETE FROM photos WHERE org_id = ? AND staff_id = ?').run(this.org.id, staffId);
+    if (base64 === null) return true;
+    const jpeg = typeof base64 === 'string' && base64.length < 50_000 ? Buffer.from(base64, 'base64') : null;
+    if (!jpeg || jpeg.length < 100 || jpeg.readUIntBE(0, 3) !== 0xffd8ff) return false;
+    // A new random address each time, so an old photo cannot be opened any more.
+    this.db.prepare('INSERT INTO photos (org_id, staff_id, id, jpeg) VALUES (?, ?, ?, ?)').run(this.org.id, staffId, crypto.randomUUID(), jpeg);
+    return true;
+  }
+  myPhoto(staffId) {
+    const p = this.db.prepare('SELECT id FROM photos WHERE org_id = ? AND staff_id = ?').get(this.org.id, staffId);
+    return p ? `/photo/${p.id}` : null;
+  }
+  photo(id) { return this.db.prepare('SELECT jpeg FROM photos WHERE id = ?').get(id)?.jpeg; }
+
   // What happened at each step so far. "missed" says why the request moved on,
   // so a manager can tell "nobody answered" from "everyone was busy".
   trail(req) {

@@ -391,5 +391,17 @@
  "Hong Kong": "Гонконг",
  "Shanghai": "Шанхай",
  "Sydney": "Сидней",
- "Chicago": "Чикаго"
+ "Chicago": "Чикаго",
+ "Be fair to our team.": "Уважайте наших сотрудников.",
+ "This is for real requests. If you use it to harass, threaten or cheat people, you can be blocked and you are responsible for what follows.": "Сервис создан для настоящих запросов. Если вы используете его, чтобы досаждать, угрожать или обманывать, вас могут заблокировать, а ответственность за последствия несёте вы.",
+ "{name} is online now": "{name} сейчас на связи",
+ "Your photo on the website": "Ваше фото на сайте",
+ "When you are available, visitors of your company's website see your photo and your first name. Only add it if you are happy with that.": "Когда вы доступны, посетители сайта компании видят ваше фото и имя. Добавляйте фото, только если вы не против.",
+ "Choose a photo": "Выбрать фото",
+ "Remove my photo": "Убрать моё фото",
+ "Your photo is on the website whenever you are available.": "Ваше фото показывается на сайте, когда вы доступны.",
+ "That photo could not be used. Try another one.": "Это фото не подошло. Попробуйте другое.",
+ "Cannot reach liveConnect": "Нет связи с liveConnect",
+ "Check your internet. If liveConnect was restarted with a new address, remove this app and scan the new code.": "Проверьте интернет. Если адрес liveConnect изменился после перезапуска, удалите это приложение и отсканируйте новый код.",
+ "Try again": "Повторить"
 }

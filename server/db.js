@@ -10,6 +10,7 @@ import { DatabaseSync } from 'node:sqlite';
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS companies (org_id TEXT PRIMARY KEY, language TEXT NOT NULL, guests TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS photos (org_id TEXT NOT NULL, staff_id TEXT NOT NULL, id TEXT NOT NULL UNIQUE, jpeg BLOB NOT NULL, PRIMARY KEY (org_id, staff_id));
 CREATE TABLE IF NOT EXISTS staff (
   org_id     TEXT NOT NULL,
   id         TEXT NOT NULL,
