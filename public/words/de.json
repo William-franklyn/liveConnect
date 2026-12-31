@@ -205,7 +205,6 @@
  "Could not answer": "Konnte nicht antworten",
  "Next": "Danach",
  "Asking now. You have waited {time}": "Wird gerade gefragt. Sie warten seit {time}",
- "Live captions stopped working. The call goes on.": "Die Live-Untertitel sind ausgefallen. Das Gespräch geht weiter.",
  "Live captions need one of you to be on a computer with Chrome or Edge.": "Für Live-Untertitel muss einer von Ihnen einen Computer mit Chrome oder Edge nutzen.",
  "The customer switched captions off.": "Der Kunde hat die Untertitel ausgeschaltet.",
  "Close full screen": "Vollbild schließen",
@@ -426,5 +425,14 @@
  "Block this person?": "Diese Person sperren?",
  "Only for someone who is abusive or a fraud. The call ends, and they cannot ask for help again for 30 days. They will not be told.": "Nur bei Beleidigung oder Betrug. Das Gespräch endet, und die Person kann 30 Tage lang keine Hilfe mehr anfragen. Sie erfährt es nicht.",
  "Keep helping them": "Weiter helfen",
- "Block this person": "Diese Person sperren"
+ "Block this person": "Diese Person sperren",
+ "Live captions stopped. {why} You can turn them on again in the menu at the top.": "Die Live-Untertitel wurden beendet. {why} Sie können sie oben im Menü wieder einschalten.",
+ "The speech service gave up.": "Der Sprachdienst antwortet nicht mehr.",
+ "The browser cannot reach its speech service.": "Der Browser erreicht seinen Sprachdienst nicht.",
+ "Another window may be using the speech service.": "Vielleicht nutzt ein anderes Fenster den Sprachdienst.",
+ "The browser did not allow it.": "Der Browser hat es nicht erlaubt.",
+ "The speech service does not know this language.": "Der Sprachdienst kennt diese Sprache nicht.",
+ "Captions hear a voice but get no words. Check that both of you chose the language you speak.": "Eine Stimme ist zu hören, aber es werden keine Wörter erkannt. Prüfen Sie, ob Sie beide die gesprochene Sprache gewählt haben.",
+ "No captions yet: both microphones are off.": "Noch keine Untertitel: Beide Mikrofone sind aus.",
+ "Captions expect {a} from you and {b} from them.": "Die Untertitel erwarten {a} von Ihnen und {b} vom anderen."
 }

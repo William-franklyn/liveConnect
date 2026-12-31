@@ -525,3 +525,9 @@ html:not([lang="en"]) .offer > div { flex-basis: 100%; }
 .has-max .float { position: fixed; z-index: 21; inset: auto 0 auto 0; top: calc(var(--app-top) + var(--app-h) - 58px - env(safe-area-inset-bottom)); bottom: auto; width: auto; max-width: none; margin: 0; padding: 0 14px; transform: translateY(-100%); pointer-events: none; }
 .has-max .float button { pointer-events: auto; }
 .has-max #mic-hint { display: none; }
+#cc-state { max-width: 260px; margin: 0; padding: 10px 16px 6px; color: #555; font-size: 14px; line-height: 1.4; }
+.offer:has(.readable) { flex-wrap: wrap; }
+.offer .readable { flex: 1 0 100%; max-height: 240px; overflow-y: auto; overscroll-behavior: contain; padding: 12px 14px; border-radius: 12px; background: var(--shallow); }
+.readable h3 { margin: 0 0 8px; font-size: 14px; font-weight: 650; }
+.readable p { margin: 0 0 8px; font-size: 15px; line-height: 1.4; overflow-wrap: anywhere; }
+.readable b { display: block; color: var(--slate); font-size: 13px; font-weight: 600; }

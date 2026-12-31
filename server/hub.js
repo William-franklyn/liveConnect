@@ -338,6 +338,8 @@ export class Hub {
   remember(requestId, item) {
     const id = (this.lastId = (this.lastId || 0) + 1);
     this.history.set(requestId, [...(this.history.get(requestId) || []), { ...item, id, at: Date.now() }].slice(-600));
+    // The people who were asked read along, so the right one can decide to join.
+    if (this.desk.escalation(requestId)) this.push();
     return id;
   }
 
@@ -444,7 +446,7 @@ export class Hub {
         captions: mine ? this.captionView(mine, ws) : null,
         languages: mine ? this.languageView(mine, ws) : null,
         // Colleagues who picked me, and the call I am about to be brought into.
-        asks: this.desk.asksFor(id).map((e) => ({ id: e.id, ...this.askView(e) })),
+        asks: this.desk.asksFor(id).map((e) => ({ id: e.id, ...this.askView(e), chat: this.chatFor(e.request_id, id).slice(-100) })),
         helping: this.helpingView(id),
         helpers: mine && me.step !== BY_LINK ? {
           people: this.desk.colleagues(id).map((p) => ({ id: p.id, name: p.name, label: p.role || p.step, now: p.now, email: !!p.email && !!this.notify.hasEmail })),

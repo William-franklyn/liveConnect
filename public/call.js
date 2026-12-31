@@ -15,6 +15,13 @@ import { Interpreter, canTranslate } from '/translate.js';
 const LANES = ['mic', 'cam', 'screen'];
 const $ = (id) => document.getElementById(id);
 
+const WHY_NOT = {
+  network: 'The browser cannot reach its speech service.',
+  aborted: 'Another window may be using the speech service.',
+  'not-allowed': 'The browser did not allow it.', 'service-not-allowed': 'The browser did not allow it.',
+  'language-not-supported': 'The speech service does not know this language.',
+};
+
 export class Call {
   constructor({ isStaff, send }) {
     this.isStaff = isStaff;
@@ -42,7 +49,9 @@ export class Call {
 
     this.captioner = new Captioner({
       onText: (c) => this.send({ type: 'caption', ...c }),
-      onFail: () => { this.able = false; this.send({ type: 'able', caption: false }); this.addChat('Live captions stopped working. The call goes on.', 'notice'); },
+      // Tell the server, so the other computer takes over if there is one.
+      onFail: (why) => { this.able = false; this.captionsFailed = true; this.send({ type: 'able', caption: false }); this.addChat(`Live captions stopped. ${WHY_NOT[why] || 'The speech service gave up.'} You can turn them on again in the menu at the top.`, 'notice'); },
+      onQuiet: () => this.addChat('Captions hear a voice but get no words. Check that both of you chose the language you speak.', 'notice'),
     });
     this.able = canCaption();
     this.translates = canTranslate();
@@ -55,6 +64,11 @@ export class Call {
     $('btn-cc').onclick = () => {
       $('more').open = false;
       const c = this.captions;
+      if (this.captionsFailed) { // try once more
+        this.able = true;
+        this.captionsFailed = false;
+        return this.sayAbilities();
+      }
       if (!c?.possible) return this.addChat('Live captions need one of you to be on a computer with Chrome or Edge.', 'notice');
       if (this.isStaff && c.offByCustomer) return this.addChat('The customer switched captions off.', 'notice');
       this.send({ type: 'captions', on: !c.on });
@@ -170,6 +184,7 @@ export class Call {
     this.toldCaptions = this.toldLanguages = null;
     this.words.clear();
     this.remoteMic = false;
+    if (this.captionsFailed) { this.able = true; this.captionsFailed = false; } // a new call, a new try
     this.sayAbilities();
     this.send({ type: 'ready' });
   }
@@ -419,8 +434,9 @@ export class Call {
     this.captions = c;
     const on = c?.on && c.possible;
     // Nobody in this call can write captions? Then say nothing about them.
-    $('btn-cc').hidden = !c?.possible;
-    $('more').hidden = !c?.possible && $('btn-block').hidden;
+    $('btn-cc').hidden = !c?.possible && !this.captionsFailed;
+    $('more').hidden = $('btn-cc').hidden && $('btn-block').hidden;
+    this.explainCaptions();
     $('btn-cc').textContent = on ? 'Turn captions off' : 'Turn captions on';
     if (on !== this.toldCaptions && c?.possible) {
       if (on) this.addChat('Live captions are on. What you both say appears as text. You can turn them off in the menu at the top.', 'notice');
@@ -430,7 +446,15 @@ export class Call {
     if (!on) for (const id of ['cap-me', 'cap-them']) $(id).hidden = true;
     this.feedCaptions();
   }
+  // One line in the menu that answers "why do I see no words?"
+  explainCaptions() {
+    const l = this.languages;
+    const on = this.captions?.on && this.captions.possible && l;
+    $('cc-state').hidden = !on;
+    if (on) $('cc-state').textContent = !this.tracks.mic && !this.remoteMic ? 'No captions yet: both microphones are off.' : `Captions expect ${language(l.mine).name} from you and ${language(l.theirs).name} from them.`;
+  }
   feedCaptions() {
+    this.explainCaptions();
     if (!this.running || !this.captions?.write) return this.captioner.stopAll();
     this.captioner.update({ me: this.tracks.mic, them: this.remoteMic ? this.remoteVoice : null }, { me: language(this.languages?.mine).speech, them: language(this.languages?.theirs).speech });
   }
@@ -588,7 +612,7 @@ const VIEW = `
   <div class="call-main">
     <div class="call-top">
       <div><strong id="brand" translate="no"></strong><span id="call-status" role="status"></span></div>
-      <details id="more" hidden><summary aria-label="More">⋮</summary><div><button type="button" id="btn-cc"></button><button type="button" id="btn-block" hidden>Block this person</button></div></details>
+      <details id="more" hidden><summary aria-label="More">⋮</summary><div><p id="cc-state" hidden></p><button type="button" id="btn-cc"></button><button type="button" id="btn-block" hidden>Block this person</button></div></details>
       <span id="call-time"></span>
     </div>
     <p id="sharing" hidden>You are sharing your screen <button type="button" id="stop-sharing">Stop sharing</button></p>

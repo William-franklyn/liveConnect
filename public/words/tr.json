@@ -205,7 +205,6 @@
  "Could not answer": "Yanıt veremedi",
  "Next": "Sırada",
  "Asking now. You have waited {time}": "Şu anda soruluyor. Bekleme süreniz: {time}",
- "Live captions stopped working. The call goes on.": "Canlı altyazı durdu. Görüşme devam ediyor.",
  "Live captions need one of you to be on a computer with Chrome or Edge.": "Canlı altyazı için ikinizden birinin Chrome veya Edge açık bir bilgisayar kullanması gerekir.",
  "The customer switched captions off.": "Müşteri altyazıyı kapattı.",
  "Close full screen": "Tam ekrandan çık",
@@ -426,5 +425,14 @@
  "Block this person?": "Bu kişi engellensin mi?",
  "Only for someone who is abusive or a fraud. The call ends, and they cannot ask for help again for 30 days. They will not be told.": "Yalnızca hakaret eden veya dolandıran kişiler için. Görüşme biter ve bu kişi 30 gün boyunca yeniden yardım isteyemez. Kendisine bildirilmez.",
  "Keep helping them": "Yardım etmeye devam et",
- "Block this person": "Bu kişiyi engelle"
+ "Block this person": "Bu kişiyi engelle",
+ "Live captions stopped. {why} You can turn them on again in the menu at the top.": "Canlı altyazı durdu. {why} Üstteki menüden yeniden açabilirsiniz.",
+ "The speech service gave up.": "Konuşma hizmeti yanıt vermedi.",
+ "The browser cannot reach its speech service.": "Tarayıcı konuşma hizmetine ulaşamıyor.",
+ "Another window may be using the speech service.": "Konuşma hizmetini başka bir pencere kullanıyor olabilir.",
+ "The browser did not allow it.": "Tarayıcı buna izin vermedi.",
+ "The speech service does not know this language.": "Konuşma hizmeti bu dili bilmiyor.",
+ "Captions hear a voice but get no words. Check that both of you chose the language you speak.": "Ses duyuluyor ama yazıya dökülemiyor. İkinizin de konuştuğu dili seçtiğinden emin olun.",
+ "No captions yet: both microphones are off.": "Henüz altyazı yok: iki mikrofon da kapalı.",
+ "Captions expect {a} from you and {b} from them.": "Altyazının beklediği diller: siz {a}, karşı taraf {b}."
 }

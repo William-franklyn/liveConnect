@@ -364,6 +364,24 @@ const waited = (ms) => {
   const secs = Math.round((ms + Date.now() - receivedAt) / 1000);
   return secs < 60 ? `${secs} s` : `${Math.floor(secs / 60)} min ${secs % 60} s`;
 };
+// The conversation so far, for people who were asked for help. It follows the
+// newest message unless they are scrolling back to read.
+function drawReadable(box, chat) {
+  const now = JSON.stringify(chat);
+  box.hidden = !chat.length;
+  if (box.dataset.is === now) return;
+  const atEnd = !box.dataset.is || box.scrollHeight - box.scrollTop - box.clientHeight < 40;
+  box.dataset.is = now;
+  box.replaceChildren(el('h3', 'The chat so far'), ...chatLines(chat));
+  if (atEnd) requestAnimationFrame(() => (box.scrollTop = box.scrollHeight)); // once it is on the page
+}
+const chatLines = (chat) => chat.map((c) => {
+  const p = el('p', c.translation || c.text);
+  p.translate = false;
+  p.dir = 'auto';
+  p.prepend(el('b', c.name || t('Customer')));
+  return p;
+});
 // Keeps existing cards, so a button never disappears under someone's finger.
 function drawCards(box, items, buttons) {
   const cards = new Map([...box.querySelectorAll('.offer')].map((c) => [c.dataset.id, c]));
@@ -387,7 +405,9 @@ function drawCards(box, items, buttons) {
       const text = el('span', o.note, 'note');
       text.translate = false;
       card.firstChild.append(text);
+      card.append(el('div', '', 'readable'));
     }
+    if (o.topic) drawReadable(card.querySelector('.readable'), o.chat);
     return card;
   }));
 }
@@ -594,13 +614,8 @@ function showJoin(m, login) {
   $('join-name-label').hidden = !m.needsName;
   $('join-name').required = !!m.needsName;
   $('join-leave').hidden = m.state !== 'ready';
-  $('join-chat').hidden = m.state !== 'ready' || !m.chat.length;
-  if (m.state === 'ready') $('join-chat').replaceChildren(el('h2', 'The chat so far'), ...m.chat.map((c) => {
-    const p = el('p', c.text);
-    p.translate = false;
-    p.prepend(el('b', c.name || t('Customer')));
-    return p;
-  }));
+  if (m.state === 'ready') drawReadable($('join-chat'), m.chat);
+  else $('join-chat').hidden = true;
   if (!live) sessionStorage.removeItem('login');
   document.title = title;
 }

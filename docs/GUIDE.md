@@ -97,6 +97,8 @@ Each person then signs in once and connects their phone, as described in [Alerts
 
 Press **Escalate**, write a short private note and tick one or more people. Their phones and open dashboards ring just like when a customer calls, and show your name and the topic. The note only appears after they open the app.
 
+Everyone you picked can also read the conversation so far, before they decide. New messages and captions keep appearing, so the right person can jump in. It disappears when someone else joins or you stop asking. People who only got an email link see the chat after they press Join.
+
 The first one to press **Join** gets it. It stops ringing for the others, who see who picked it up. The winner waits outside the call, reading the note and the chat so far. When you press **Hand over**, the customer moves to them and sees "Eva has joined and will help you from here."
 
 **The list is a queue.** People who can ring now come first, and whoever was picked last goes to the back, so the same engineer is not asked every time.
@@ -177,7 +179,7 @@ It is each person's own choice, and **Remove my photo** takes it away at once. T
 
 Customers see the terms first and press **I agree, continue** to reach the form. The text is in `public/help.html`. When you change it, also change the date in `TERMS` in `server/app.js`, because every request saves which version the customer agreed to. Have a lawyer read the terms before real use.
 
-During a call, what both people say appears as text, with the right name, on screen and in the chat. The three-dot menu at the top turns it off or on. That choice is not there when nobody in the call can write captions.
+During a call, what both people say appears as text, with the right name, on screen and in the chat. The three-dot menu at the top turns it off or on. The same menu shows which languages the captions expect, or that both microphones are off. If the browser's speech service goes quiet, liveConnect starts it again and says in the chat what is wrong. That choice is not there when nobody in the call can write captions.
 
 - One person must be on a **computer with Chrome or Edge**, version 135 or newer. That computer writes down both voices, so a person on a phone sees captions too. With two phones there are no captions.
 - Each voice is written down in the language that person chose in the language menu.

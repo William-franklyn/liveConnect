@@ -205,7 +205,6 @@
  "Could not answer": "Нет ответа",
  "Next": "Далее",
  "Asking now. You have waited {time}": "Спрашиваем сейчас. Вы ждёте {time}",
- "Live captions stopped working. The call goes on.": "Живые субтитры перестали работать. Звонок продолжается.",
  "Live captions need one of you to be on a computer with Chrome or Edge.": "Для живых субтитров один из вас должен быть за компьютером с Chrome или Edge.",
  "The customer switched captions off.": "Клиент отключил субтитры.",
  "Close full screen": "Выйти из полноэкранного режима",
@@ -426,5 +425,14 @@
  "Block this person?": "Заблокировать этого человека?",
  "Only for someone who is abusive or a fraud. The call ends, and they cannot ask for help again for 30 days. They will not be told.": "Только для тех, кто оскорбляет или мошенничает. Разговор завершится, и человек не сможет просить о помощи 30 дней. Он об этом не узнает.",
  "Keep helping them": "Продолжить помогать",
- "Block this person": "Заблокировать"
+ "Block this person": "Заблокировать",
+ "Live captions stopped. {why} You can turn them on again in the menu at the top.": "Живые субтитры остановились. {why} Их можно снова включить в меню вверху.",
+ "The speech service gave up.": "Служба распознавания речи перестала отвечать.",
+ "The browser cannot reach its speech service.": "Браузер не может связаться со службой распознавания речи.",
+ "Another window may be using the speech service.": "Возможно, службу распознавания использует другое окно.",
+ "The browser did not allow it.": "Браузер не разрешил это.",
+ "The speech service does not know this language.": "Служба распознавания не знает этот язык.",
+ "Captions hear a voice but get no words. Check that both of you chose the language you speak.": "Голос слышен, но слова не распознаются. Проверьте, что вы оба выбрали язык, на котором говорите.",
+ "No captions yet: both microphones are off.": "Субтитров пока нет: оба микрофона выключены.",
+ "Captions expect {a} from you and {b} from them.": "Языки субтитров: вы {a}, собеседник {b}."
 }

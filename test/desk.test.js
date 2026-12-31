@@ -1077,6 +1077,10 @@ test('escalate rings the picked people; the first one in gets the call and the o
   const seen = await m.until((x) => x.asks?.length);
   assert.deepEqual([seen.asks[0].from, seen.asks[0].note.startsWith('SECRET NOTE card [card')], ['Front Desk 1', true]);
   await f.until((x) => x.asks?.length);
+  // Everyone who was asked can read the conversation, and it keeps growing.
+  assert.deepEqual(seen.asks[0].chat.map((x) => [x.name, x.text]), [[null, 'I cannot log in'], ['Front Desk 1', 'Let me check']]);
+  c.tell({ type: 'chat', text: 'It says error 500' });
+  for (const w of [m, y, f]) await w.until((x) => x.asks?.[0]?.chat.at(-1)?.text === 'It says error 500');
   f.tell({ type: 'ask_decline', id: seen.asks[0].id });
   await a.until((x) => x.session?.escalation?.invites.some((i) => i.delivery === 'declined'));
   // Two people press Join in the same moment.
@@ -1089,12 +1093,12 @@ test('escalate rings the picked people; the first one in gets the call and the o
   assert.ok([m, y, f].every((w) => last(w).asks.length === 0), 'nobody is still ringing');
   const [win, lose] = last(m).helping ? [m, y] : [y, m];
   assert.ok(lose.got.some((x) => /picked it up/.test(x.text)));
-  assert.equal(last(win).helping.chat.length, 2, 'they can read the chat so far');
+  assert.equal(last(win).helping.chat.length, 3, 'they can read the chat so far');
   assert.equal(last(win).session, null, 'but are not in the call yet');
   a.tell({ type: 'hand_over' });
   const mine = await win.until((x) => x.session);
   assert.equal(mine.session.handover.from, 'Front Desk 1');
-  assert.equal((await win.until((x) => x.type === 'history')).items.length, 2);
+  assert.equal((await win.until((x) => x.type === 'history')).items.length, 3);
   await c.until((x) => x.helper === mine.me.name);
   assert.equal(last(a).session, null);
   win.tell({ type: 'end', resolved: true });

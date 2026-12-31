@@ -205,7 +205,6 @@
  "Could not answer": "未能接听",
  "Next": "下一位",
  "Asking now. You have waited {time}": "正在询问。您已等候 {time}",
- "Live captions stopped working. The call goes on.": "实时字幕已停止，通话继续。",
  "Live captions need one of you to be on a computer with Chrome or Edge.": "使用实时字幕时，其中一方需要在电脑上使用 Chrome 或 Edge。",
  "The customer switched captions off.": "客户关闭了字幕。",
  "Close full screen": "退出全屏",
@@ -426,5 +425,14 @@
  "Block this person?": "要屏蔽此人吗？",
  "Only for someone who is abusive or a fraud. The call ends, and they cannot ask for help again for 30 days. They will not be told.": "仅用于辱骂他人或涉嫌欺诈的人。通话将结束，对方 30 天内无法再次求助，也不会收到通知。",
  "Keep helping them": "继续帮助",
- "Block this person": "屏蔽此人"
+ "Block this person": "屏蔽此人",
+ "Live captions stopped. {why} You can turn them on again in the menu at the top.": "实时字幕已停止。{why}您可以在上方菜单中重新打开。",
+ "The speech service gave up.": "语音服务没有响应。",
+ "The browser cannot reach its speech service.": "浏览器无法连接语音服务。",
+ "Another window may be using the speech service.": "可能有另一个窗口正在使用语音服务。",
+ "The browser did not allow it.": "浏览器未允许。",
+ "The speech service does not know this language.": "语音服务不支持这种语言。",
+ "Captions hear a voice but get no words. Check that both of you chose the language you speak.": "能听到声音，但识别不出文字。请确认双方都选择了自己所说的语言。",
+ "No captions yet: both microphones are off.": "暂无字幕：双方的麦克风都关着。",
+ "Captions expect {a} from you and {b} from them.": "字幕识别的语言：您说{a}，对方说{b}。"
 }

@@ -205,7 +205,6 @@
  "Could not answer": "No pudo responder",
  "Next": "Después",
  "Asking now. You have waited {time}": "Preguntando ahora. Llevas esperando {time}",
- "Live captions stopped working. The call goes on.": "Los subtítulos en directo han dejado de funcionar. La llamada continúa.",
  "Live captions need one of you to be on a computer with Chrome or Edge.": "Para los subtítulos en directo, uno de los dos debe estar en una computadora con Chrome o Edge.",
  "The customer switched captions off.": "El cliente desactivó los subtítulos.",
  "Close full screen": "Salir de pantalla completa",
@@ -426,5 +425,14 @@
  "Block this person?": "¿Bloquear a esta persona?",
  "Only for someone who is abusive or a fraud. The call ends, and they cannot ask for help again for 30 days. They will not be told.": "Solo para quien sea abusivo o un fraude. La llamada termina y no podrá volver a pedir ayuda durante 30 días. No se le avisará.",
  "Keep helping them": "Seguir ayudando",
- "Block this person": "Bloquear a esta persona"
+ "Block this person": "Bloquear a esta persona",
+ "Live captions stopped. {why} You can turn them on again in the menu at the top.": "Los subtítulos se detuvieron. {why} Puedes activarlos de nuevo en el menú de arriba.",
+ "The speech service gave up.": "El servicio de voz dejó de responder.",
+ "The browser cannot reach its speech service.": "El navegador no puede conectar con su servicio de voz.",
+ "Another window may be using the speech service.": "Puede que otra ventana esté usando el servicio de voz.",
+ "The browser did not allow it.": "El navegador no lo permitió.",
+ "The speech service does not know this language.": "El servicio de voz no conoce este idioma.",
+ "Captions hear a voice but get no words. Check that both of you chose the language you speak.": "Los subtítulos oyen una voz, pero no reconocen palabras. Comprueba que ambos eligieron el idioma que hablan.",
+ "No captions yet: both microphones are off.": "Aún no hay subtítulos: los dos micrófonos están apagados.",
+ "Captions expect {a} from you and {b} from them.": "Los subtítulos esperan {a} de tu parte y {b} de la otra persona."
 }
