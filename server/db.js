@@ -30,10 +30,12 @@ CREATE TABLE IF NOT EXISTS requests (
   category      TEXT NOT NULL,
   description   TEXT NOT NULL,
   booking_ref   TEXT NOT NULL,                -- a claim by the customer, NOT proof
-  state         TEXT NOT NULL,                -- routing|accepted|active|completed|cancelled|unavailable
+  state         TEXT NOT NULL,                -- routing|held|accepted|active|completed|cancelled|unavailable
   step          INTEGER NOT NULL DEFAULT 0,   -- how far along the chain it has gone
   step_deadline INTEGER,                      -- when to move to the next step
   assigned_to   TEXT,
+  held_by       TEXT,                         -- whose line this customer is in
+  held_at       INTEGER,
   resolved      INTEGER,                      -- 1 yes, 0 no, NULL not recorded
   created_at    INTEGER NOT NULL,
   accepted_at   INTEGER,
@@ -107,6 +109,7 @@ export function openDb(file) {
   db.exec('PRAGMA journal_mode = WAL;');
   upgrade(db);
   db.exec(SCHEMA);
+  addLines(db);
   db.exec('PRAGMA user_version = 2;');
   return db;
 }
@@ -114,6 +117,12 @@ export function openDb(file) {
 // Version 1 only knew "primary" and "backup". This reshapes an existing file
 // for the step chain and keeps its history and sign-in keys. syncStaff() then
 // puts everyone on the right step.
+// Older databases do not know lines yet.
+function addLines(db) {
+  if (db.prepare("SELECT 1 FROM pragma_table_info('requests') WHERE name = 'held_by'").get()) return;
+  db.exec('ALTER TABLE requests ADD COLUMN held_by TEXT; ALTER TABLE requests ADD COLUMN held_at INTEGER;');
+}
+
 function upgrade(db) {
   const isOld = db.prepare("SELECT 1 FROM pragma_table_info('staff') WHERE name = 'role'").get();
   if (!isOld) return;

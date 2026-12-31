@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
+import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { once } from 'node:events';
 import WebSocket from 'ws';
@@ -684,22 +685,22 @@ test('activity: needs the PIN and never opens from a public address', async (t) 
 
 test('waiting: a customer is not turned away before the full wait, even when steps are empty', () => {
   const demo = load('demo');
-  assert.equal(demo.waitSeconds, 180);
+  assert.equal(demo.waitSeconds, 240);
   const { desk } = chain(demo, ['support2']);
   const t = Date.now();
   const { id } = desk.create({ category: 'account' }, t);
-  for (let s = 1; s < 180; s++) {
+  for (let s = 1; s < 240; s++) {
     desk.route(t + s * 1000);
     assert.equal(desk.request(id).state, 'routing', `gave up after ${s} s`);
   }
   assert.equal(desk.offersFor('support2').length, 1, 'still ringing for the one person there');
-  desk.route(t + 180_000);
+  desk.route(t + 240_000);
   assert.equal(desk.request(id).state, 'unavailable');
-  desk.retry(id, t + 200_000);
-  desk.route(t + 230_000);
-  desk.route(t + 370_000);
+  desk.retry(id, t + 260_000);
+  desk.route(t + 290_000);
+  desk.route(t + 490_000);
   assert.equal(desk.request(id).state, 'routing', 'Keep trying starts a full new wait');
-  assert.equal(desk.accept(id, 'support2', t + 379_000), true);
+  assert.equal(desk.accept(id, 'support2', t + 499_000), true);
 });
 
 test('waiting: switching apps keeps the request, closing the page ends it soon', async (t) => {
@@ -716,4 +717,98 @@ test('waiting: switching apps keeps the request, closing the page ends it soon',
   await wait(300);
   assert.equal(app.desk.request(d.id).state, 'cancelled');
   assert.ok(socket);
+});
+
+// ---------------- a personal line ----------------
+test('line: hold stops the ringing, keeps the order, and only the holder can start', () => {
+  const { desk, on } = rules();
+  const t = Date.now();
+  const [a, b, c] = [0, 1, 2].map((i) => desk.create(ask, t + i).id);
+  assert.equal(desk.accept(a, 'desk1', t + 10), true);
+  assert.equal(desk.hold(b, 'desk1', t + 20), true, 'also during a call');
+  assert.equal(desk.hold(b, 'desk2', t + 21), false, 'first one wins');
+  assert.equal(desk.hold(c, 'desk1', t + 30), true);
+  assert.deepEqual(desk.line('desk1').map((r) => r.id), [b, c]);
+  assert.equal(desk.offersFor('desk2').length, 0, 'silent for everyone');
+  desk.route(t + 3_600_000);
+  assert.equal(desk.request(b).state, 'held', 'a line has no time limit');
+  assert.equal(desk.accept(b, 'desk2'), false);
+  assert.equal(desk.accept(b, 'desk1'), false, 'one call at a time');
+  desk.finish(a, { by: 'staff', resolved: true });
+  assert.equal(desk.accept(b, 'desk1'), true);
+  assert.equal(desk.unhold(c, 'desk2'), false);
+  assert.equal(desk.unhold(c, 'desk1'), true);
+  assert.equal(desk.offersFor('desk2')[0].id, c, 'rings again');
+  desk.hold(c, 'desk2');
+  desk.setStatus('desk2', 'away');
+  assert.equal(desk.request(c).state, 'routing', 'going away gives the line back');
+  desk.hold(c, 'desk1');
+  desk.finish(c, { by: 'customer' });
+  assert.equal(desk.request(c).state, 'cancelled');
+  assert.ok(on);
+});
+
+test('line: the customer sees their place, and a holder who vanishes loses the line', async (t) => {
+  const { app, staff, customer } = await start(t, { timing: { holderGraceMs: 100 } });
+  const a = await staff('desk1');
+  const [x, y, z] = [await customer(), await customer(), await customer()];
+  a.tell({ type: 'accept', id: x.id });
+  const seen = await a.until((m) => m.session && m.waiting?.length === 2);
+  assert.equal(seen.offers.length, 0);
+  a.tell({ type: 'hold', id: y.id });
+  a.tell({ type: 'hold', id: z.id });
+  assert.deepEqual((await y.until((m) => m.state === 'held')).line, { name: 'Front Desk 1', place: 1 });
+  assert.equal((await z.until((m) => m.state === 'held')).line.place, 2);
+  a.tell({ type: 'end', resolved: true });
+  await a.until((m) => m.session === null && m.line?.length === 2);
+  a.tell({ type: 'accept', id: y.id });
+  await z.until((m) => m.line?.place === 1);
+  a.tell({ type: 'end', resolved: true });
+  await y.until((m) => m.state === 'completed');
+  a.terminate();
+  await staff('desk2');
+  while (app.desk.request(z.id).state === 'held') await wait(20);
+  assert.equal(app.desk.offersFor('desk2')[0].id, z.id);
+});
+
+test('line: a free holder is reminded, but not during a call', async (t) => {
+  const { app, phone, alerts, customer } = await withPhone(t);
+  app.hub.remindMs = 80;
+  const x = await customer();
+  const y = await customer();
+  phone.tell({ type: 'accept', id: x.id });
+  await phone.until((m) => m.session);
+  phone.tell({ type: 'hold', id: y.id });
+  await y.until((m) => m.state === 'held');
+  await wait(60);
+  const before = alerts.length;
+  await wait(250);
+  assert.equal(alerts.length, before);
+  phone.tell({ type: 'end', resolved: true });
+  await wait(250);
+  assert.match(alerts.at(-1).title, /in your line/);
+});
+
+test('activity: a customer in a line counts as answered in time', () => {
+  const { db, desk } = rules();
+  const t = Date.now() - 600_000;
+  const { id } = desk.create(ask, t);
+  desk.hold(id, 'desk1', t + 10_000);
+  let [r] = activity(db, org, { now: t + 100_000 }).rings;
+  assert.deepEqual([r.state, r.slow, r.held.name, r.held.seconds], ['held', false, 'Front Desk 1', 10]);
+  desk.accept(id, 'desk1', t + 120_000);
+  const a = activity(db, org, { now: t + 130_000 });
+  assert.deepEqual([a.rings[0].state, a.rings[0].seconds, a.rings[0].slow], ['answered', 120, false]);
+  assert.equal(a.people.find((p) => p.name === 'Front Desk 2').missed, 0);
+});
+
+test('an older database gets the new columns and keeps its requests', () => {
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'lc-')), 'old.db');
+  const db = openDb(file);
+  db.exec("INSERT INTO requests (id, org_id, token_hash, customer_name, category, description, booking_ref, state, created_at) VALUES ('r','o','h','A','room','','','completed',1)");
+  db.exec('ALTER TABLE requests DROP COLUMN held_by; ALTER TABLE requests DROP COLUMN held_at;');
+  db.close();
+  const again = openDb(file);
+  assert.equal(again.prepare('SELECT held_by FROM requests').get().held_by, null);
+  again.close();
 });

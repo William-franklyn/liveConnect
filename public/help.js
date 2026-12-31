@@ -82,6 +82,13 @@ function update(s) {
     $('wait-more').textContent = 'Keep this page open. We will connect you the moment someone accepts.';
     drawRoute(s.steps);
     helper = null;
+  } else if (s.state === 'held') {
+    show('wait');
+    $('retry').hidden = true;
+    $('wait-text').textContent = `${s.line.name} will be with you soon`;
+    $('wait-more').textContent = `${s.line.place === 1 ? 'You are next in line.' : `You are number ${s.line.place} in line.`} Keep this page open. The call starts by itself.`;
+    $('route').replaceChildren();
+    helper = null;
   } else if (s.state === 'unavailable') {
     show('wait');
     $('retry').hidden = false;

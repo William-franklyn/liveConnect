@@ -14,11 +14,13 @@ const REPLACED = 4001; // opened somewhere else
 const DENIED = 4003; // bad key or token
 
 export class Hub {
-  constructor(desk, { iceServers = [], tickMs = 1000, customerGraceMs = 45000, waitGraceMs = 180000, staffGraceMs = 30000, returnMs = 8000, notify = {}, pusher = null, ringMs = 4000, testMs = 5000, linkBase = () => '' } = {}) {
+  constructor(desk, { iceServers = [], tickMs = 1000, customerGraceMs = 45000, waitGraceMs = 240000, holderGraceMs = 60000, remindMs = 120000, staffGraceMs = 30000, returnMs = 8000, notify = {}, pusher = null, ringMs = 4000, testMs = 5000, linkBase = () => '' } = {}) {
     this.desk = desk;
     this.iceServers = iceServers;
     this.customerGraceMs = customerGraceMs; // during a call
     this.waitGraceMs = waitGraceMs; // while waiting: phones cut the connection when you switch to another app
+    this.holderGraceMs = holderGraceMs; // how long a line waits for a person who dropped out
+    this.remindMs = remindMs; // so nobody in a line is forgotten
     this.closing = new Set(); // customers who closed the page, not just left it for a moment
     this.staffGraceMs = staffGraceMs;
     this.inviteGraceMs = Math.min(staffGraceMs, 10000);
@@ -130,6 +132,11 @@ export class Hub {
     if (msg.type === 'opt_in') return this.desk.setOptIn(id, msg.yes === true);
     if (msg.type.startsWith?.('phone_')) return this.fromPhone(id, msg);
     if (msg.type === 'decline') return this.desk.decline(String(msg.id), id);
+    if (msg.type === 'unhold') return this.desk.unhold(String(msg.id), id);
+    if (msg.type === 'hold') {
+      if (!this.desk.hold(String(msg.id), id)) send(this.staff.get(id), { type: 'notice', text: 'That request was already taken or closed.' });
+      return;
+    }
     if (msg.type === 'accept') {
       if (!this.desk.accept(String(msg.id), id)) send(this.staff.get(id), { type: 'notice', text: 'That request was already taken or closed.' });
       return;
@@ -196,6 +203,14 @@ export class Hub {
         for (const phone of this.desk.ringable(s.id)) this.sendTo(phone, { title: 'Someone needs help', body: `${this.desk.org.categories[r.category] || r.category}. Tap to answer.`, tag: r.id }, { seconds: 10, topic: r.id.replace(/-/g, '') });
       }
     }
+    // A quiet reminder for whoever is free but still has someone in their line.
+    for (const r of this.desk.openRequests().filter((x) => x.state === 'held')) {
+      const key = `held:${r.id}`;
+      still.add(key);
+      if (this.desk.assignment(r.held_by) || now - (this.rung.get(key) || r.held_at) < this.remindMs) continue;
+      this.rung.set(key, now);
+      for (const phone of this.desk.ringable(r.held_by)) this.sendTo(phone, { title: 'Someone is waiting in your line', body: `${this.desk.org.categories[r.category] || r.category}. Tap to start.`, tag: r.id }, { seconds: 60 });
+    }
     for (const key of this.rung.keys()) if (!still.has(key)) this.rung.delete(key);
   }
 
@@ -250,6 +265,7 @@ export class Hub {
         // The customer learns which team is being asked, not why one was missed.
         steps: this.desk.trail(r).map((t) => ({ name: t.name, mode: t.now ? 'now' : t.missed ? 'missed' : 'next' })),
         helper: inSession(r) ? helper?.name : null,
+        line: r.state === 'held' ? { name: this.desk.staff(r.held_by)?.name, place: this.desk.line(r.held_by).findIndex((x) => x.id === r.id) + 1 } : null,
         helperId: inSession(r) ? r.assigned_to : null,
         helperOnline: inSession(r) && this.staff.has(r.assigned_to),
         iceServers: inSession(r) ? this.iceServers : [],
@@ -272,6 +288,9 @@ export class Hub {
         },
         // Before accepting, staff see only the category, the wait and who was asked.
         offers: this.desk.offersFor(id).map((r) => ({ id: r.id, category: this.desk.org.categories[r.category], trail: missedSteps(this.desk.trail(r)), waitedMs: Date.now() - r.created_at })),
+        // In a call nothing rings, but they can see who waits and hold them.
+        waiting: mine && me.step !== BY_LINK ? this.desk.waitingFor(id).map((r) => ({ id: r.id, category: this.desk.org.categories[r.category], waitedMs: Date.now() - r.created_at })) : [],
+        line: this.desk.line(id).map((r) => ({ id: r.id, category: this.desk.org.categories[r.category], waitedMs: Date.now() - r.created_at })),
         session: mine ? {
           id: mine.id, customer: mine.customer_name, category: this.desk.org.categories[mine.category] || mine.category,
           description: mine.description, bookingRef: mine.booking_ref, trail: missedSteps(this.desk.trail(mine)), customerOnline: this.customers.has(mine.id),
@@ -321,11 +340,16 @@ export class Hub {
       return true;
     };
     let waiting = false;
+    let held = false;
     const open = this.desk.openRequests();
     for (const r of open) {
       if (gone(`c:${r.id}`, this.customers.has(r.id), this.closing.has(r.id) ? Math.min(10000, this.customerGraceMs) : inSession(r) ? this.customerGraceMs : this.waitGraceMs)) this.desk.finish(r.id, { by: 'customer disconnected', now });
       else if (inSession(r) && gone(`s:${r.id}`, this.staff.has(r.assigned_to), this.staffGraceMs)) this.desk.release(r.id, now);
       else if (r.state === 'routing') waiting = true;
+      else if (r.state === 'held') {
+        held = true;
+        if (gone(`h:${r.id}`, this.staff.has(r.held_by) || this.desk.ringable(r.held_by).length > 0, this.holderGraceMs)) this.desk.unhold(r.id, r.held_by, now);
+      }
     }
     for (const key of this.missing.keys()) if (!key.startsWith('e:') && !open.some((r) => r.id === key.slice(2))) this.missing.delete(key);
     for (const e of this.desk.openEscalations()) {
@@ -343,7 +367,7 @@ export class Hub {
     for (const id of this.closing) if (!open.some((r) => r.id === id)) this.closing.delete(id);
     for (const id of this.history.keys()) if (!open.some((r) => r.id === id)) this.history.delete(id);
     if (waiting) this.desk.route(now);
-    if (waiting || this.rung.size) this.ring(now);
+    if (waiting || held || this.rung.size) this.ring(now);
   }
 
   // A phone that loses signal does not say goodbye. If it misses a ping we

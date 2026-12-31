@@ -375,3 +375,11 @@ dialog form { display: grid; gap: 10px; margin-top: 20px; }
 #alerts[data-on="false"] p { color: #fff; }
 #alerts[data-on="false"] #alerts-on { width: 100%; background: #fff; border-color: #fff; color: #000; }
 @media (min-width: 900px) { #alerts { grid-column: 1 / -1; } }
+
+/* ---------- a personal line ---------- */
+#line { margin-top: 22px; }
+#line-list { margin-top: 12px; display: grid; gap: 12px; }
+#line .offer { box-shadow: 0 0 0 1px var(--line); }
+#line-bar { flex: none; display: flex; align-items: center; gap: 10px; margin-bottom: 10px; padding: 7px 7px 7px 16px; min-height: 52px; border-radius: 14px; background: #fff; color: #000; font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
+#line-bar span { flex: 1; min-width: 0; }
+#line-bar button { flex: none; min-height: 38px; padding: 0 14px; font-size: 14px; background: #000; border-color: #000; color: #fff; }

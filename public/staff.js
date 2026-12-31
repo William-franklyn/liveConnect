@@ -195,6 +195,7 @@ function update(s) {
     $('end-dialog').close();
     $('esc-dialog').close();
     sessionId = null;
+    if (s.line.length) alertStaff('Next in your line'); // the call is over, someone is waiting for you
   }
 }
 
@@ -203,32 +204,49 @@ function update(s) {
 const WHY = { no_answer: 'no answer', busy: 'busy', declined: 'declined', offline: 'not available' };
 const trailText = (trail) => trail.map((t) => `${t.name}: ${WHY[t.missed]}.`).join(' ');
 
-function drawOffers() {
-  if (!state) return;
-  const box = $('offers');
-  if (!state.offers.length) return box.replaceChildren(el('p', state.me.status === 'available' ? state.me.canRing ? 'No one is waiting. You can close the app. Your phone will alert you.' : 'No one is waiting. Keep this page open and you will hear a sound when someone needs help.' : 'Requests will not reach you while you are away.', 'empty'));
-  // Keep existing cards so a button never disappears under someone's finger.
+const waited = (ms) => {
+  const secs = Math.round((ms + Date.now() - receivedAt) / 1000);
+  return secs < 60 ? `${secs} s` : `${Math.floor(secs / 60)} min ${secs % 60} s`;
+};
+// Keeps existing cards, so a button never disappears under someone's finger.
+function drawCards(box, items, buttons) {
   const cards = new Map([...box.querySelectorAll('.offer')].map((c) => [c.dataset.id, c]));
-  box.replaceChildren(...state.offers.map((o) => {
+  box.replaceChildren(...items.map((o) => {
     let card = cards.get(o.id);
     if (!card) {
       card = el('div', '', 'offer');
       card.dataset.id = o.id;
-      const accept = el('button', 'Accept', 'primary');
-      accept.onclick = () => link.send({ type: 'accept', id: o.id });
-      const decline = el('button', 'Decline');
-      decline.onclick = () => link.send({ type: 'decline', id: o.id });
       const info = el('div');
       info.append(el('strong', o.category), el('span', '', 'waited'), el('span', '', 'trail'));
-      card.append(info, accept, decline);
+      card.append(info, ...buttons.map(([text, type, cls]) => {
+        const b = el('button', text, cls);
+        b.onclick = () => link.send({ type, id: o.id });
+        return b;
+      }));
     }
-    const secs = Math.round((o.waitedMs + Date.now() - receivedAt) / 1000);
-    card.querySelector('.waited').textContent = `Waiting ${secs < 60 ? `${secs} s` : `${Math.floor(secs / 60)} min ${secs % 60} s`}`;
-    card.querySelector('.trail').textContent = trailText(o.trail);
+    card.querySelector('.waited').textContent = `Waiting ${waited(o.waitedMs)}`;
+    card.querySelector('.trail').textContent = o.trail ? trailText(o.trail) : '';
     return card;
   }));
 }
-setInterval(() => { if (state?.offers.length) drawOffers(); }, 1000);
+function drawOffers() {
+  if (!state) return;
+  const { offers, line, waiting, me } = state;
+  if (offers.length) drawCards($('offers'), offers, [['Accept', 'accept', 'primary'], ['Hold for me', 'hold', ''], ['Decline', 'decline', '']]);
+  else $('offers').replaceChildren(el('p', me.status === 'available' ? me.canRing ? 'No one is waiting. You can close the app. Your phone will alert you.' : 'No one is waiting. Keep this page open and you will hear a sound when someone needs help.' : 'Requests will not reach you while you are away.', 'empty'));
+  // The people I promised to help, oldest first.
+  $('line').hidden = !line.length;
+  $('line-count').textContent = line.length || '';
+  drawCards($('line-list'), line, [['Start', 'accept', 'primary'], ['Put back', 'unhold', '']]);
+  // During a call: one quiet bar instead of ringing.
+  if (!state.session) return;
+  const next = waiting[0];
+  $('line-bar').hidden = !next && !line.length;
+  $('line-hold').hidden = !next;
+  $('line-text').textContent = [next && `${waiting.length > 1 ? `${waiting.length} waiting. First` : 'Waiting'}: ${next.category}, ${waited(next.waitedMs)}`, line.length && `${line.length} in your line`].filter(Boolean).join('. ');
+}
+$('line-hold').onclick = () => { if (state.waiting[0]) link.send({ type: 'hold', id: state.waiting[0].id }); };
+setInterval(() => { if (state && (state.offers.length || state.line.length || state.waiting.length)) drawOffers(); }, 1000);
 // Keep sounding until someone accepts, just like the phone does.
 setInterval(() => { if (state?.offers.length && !$('board').hidden) ding(); }, 3000);
 
@@ -266,6 +284,7 @@ $('toggle-status').onclick = () => {
   // Switching on without alerts makes little sense on a phone, so this one tap
   // does both. Phones only show the permission question right after a tap.
   if (isApp && state.me.status !== 'available' && $('alerts').dataset.on !== 'true') turnOnAlerts();
+  if (state.me.status === 'available' && state.line.length && !confirm('Your line will go back to everyone. Go away?')) return;
   link.send({ type: 'status', status: state.me.status === 'available' ? 'away' : 'available' });
 };
 $('toggle-opt-in').onclick = () => link.send({ type: 'opt_in', yes: !state.me.optedIn });

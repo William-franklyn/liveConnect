@@ -70,7 +70,7 @@ async function showLinks(customerUrl, note, online = false, problem = '') {
   console.log(`             PIN ${ADMIN_PIN}. Opens on this laptop.\n`);
   console.log(`  ACTIVITY : http://localhost:${port}/activity\n             Every ring, how long it took and who answered. Silent.\n`);
   if (online) console.log(`  STAFF APP: ${new URL(customerUrl).origin}/app\n             For staff phones. Get the code from the admin page.\n`);
-  if (org.escalation) console.log(`  Escalation : email ${notify.hasEmail ? 'on' : 'off'}, Slack ${notify.hasSlack ? 'on' : 'off'}. Set them up in .env, see README.\n`);
+  if (org.escalation) console.log(`  Escalation : email ${notify.hasEmail ? 'on' : 'off'}, Slack ${notify.hasSlack ? 'on' : 'off'}. Set them up in .env, see docs/GUIDE.md.\n`);
   console.log(await QRCode.toString(customerUrl, { type: 'terminal', small: true }));
 }
 
@@ -119,7 +119,7 @@ function useCloudflare() {
     onUrl: async (url) => {
       console.log('  Got it. Cloudflare is slow to publish new links at the moment. It can take 2 to 20 minutes.');
       console.log('  Do not restart, because a new link starts the wait again.');
-      console.log('  For an address that never changes and has no wait, see "Alerts on phones" in the README.\n');
+      console.log('  For an address that never changes and has no wait, see "Alerts on phones" in docs/GUIDE.md.\n');
       const began = Date.now();
       const clock = setInterval(() => console.log(`  Still waiting, ${Math.round((Date.now() - began) / 60_000)} min.`), 120_000);
       const state = await linkState(new URL(url).hostname);

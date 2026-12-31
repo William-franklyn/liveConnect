@@ -444,6 +444,7 @@ const VIEW = `
     </div>
     <p id="sharing" hidden>You are sharing your screen <button type="button" id="stop-sharing">Stop sharing</button></p>
     <div id="esc-bar" hidden><span id="esc-text" role="status"></span><button type="button" id="esc-more">Details</button><button type="button" id="esc-go">Hand over</button></div>
+    <div id="line-bar" hidden><span id="line-text" role="status"></span><button type="button" id="line-hold">Hold for me</button></div>
     <div id="stage">
       <div class="tile" id="tile-screen" hidden>
         <div class="pan"><video id="remote-screen" autoplay playsinline muted></video></div>${maxButton}

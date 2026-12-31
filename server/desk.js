@@ -39,7 +39,7 @@ export class Desk {
   }
   // When the customer began this wait: the request, or the last time it started over.
   waitingSince(id) {
-    return this.db.prepare("SELECT MAX(at) at FROM events WHERE request_id = ? AND type IN ('request.created','request.retried','request.released')").get(id).at;
+    return this.db.prepare("SELECT MAX(at) at FROM events WHERE request_id = ? AND type IN ('request.created','request.retried','request.released','request.unheld')").get(id).at;
   }
 
   // ---------------- reading ----------------
@@ -83,6 +83,7 @@ export class Desk {
     if (this.assignment(id)) throw new Error('This person is with a customer right now.');
     this.db.prepare("UPDATE staff SET active = 0, status = 'away' WHERE org_id = ? AND id = ?").run(this.org.id, id);
     this.db.prepare('DELETE FROM phones WHERE org_id = ? AND staff_id = ?').run(this.org.id, id);
+    for (const r of this.line(id)) this.unhold(r.id, id);
     this.log('staff.removed', { staffId: id });
     this.route();
   }
@@ -111,7 +112,7 @@ export class Desk {
   }
 
   openRequests() {
-    return this.db.prepare("SELECT * FROM requests WHERE org_id = ? AND state IN ('routing','accepted','active') ORDER BY created_at").all(this.org.id);
+    return this.db.prepare("SELECT * FROM requests WHERE org_id = ? AND state IN ('routing','held','accepted','active') ORDER BY created_at").all(this.org.id);
   }
   // The request this person is handling now, if any.
   assignment(staffId) {
@@ -151,7 +152,7 @@ export class Desk {
   // What happened at each step so far. "missed" says why the request moved on,
   // so a manager can tell "nobody answered" from "everyone was busy".
   trail(req) {
-    const start = this.db.prepare("SELECT MAX(n) n FROM events WHERE request_id = ? AND type IN ('request.created','request.retried','request.released')").get(req.id).n;
+    const start = this.db.prepare("SELECT MAX(n) n FROM events WHERE request_id = ? AND type IN ('request.created','request.retried','request.released','request.unheld')").get(req.id).n;
     const missed = {};
     for (const e of this.db.prepare("SELECT detail FROM events WHERE request_id = ? AND type = 'step.missed' AND n > ?").all(req.id, start ?? 0)) {
       const [step, why] = e.detail.split(':');
@@ -200,11 +201,12 @@ export class Desk {
   // one of them changes a row. Everyone else gets false.
   accept(id, staffId, now = Date.now()) {
     const req = this.request(id);
-    if (!req || req.state !== 'routing' || !this.eligible(req).some((s) => s.id === staffId)) return false;
+    // Someone in a line belongs to the person who held them, and to nobody else.
+    if (!req || !(req.state === 'held' ? req.held_by === staffId : req.state === 'routing' && this.eligible(req).some((s) => s.id === staffId))) return false;
     let won = false;
     try {
-      won = this.db.prepare("UPDATE requests SET state = 'accepted', assigned_to = ?, accepted_at = ?, step_deadline = NULL WHERE id = ? AND org_id = ? AND state = 'routing' AND assigned_to IS NULL")
-        .run(staffId, now, id, this.org.id).changes === 1;
+      won = this.db.prepare("UPDATE requests SET state = 'accepted', assigned_to = ?, accepted_at = ?, step_deadline = NULL WHERE id = ? AND org_id = ? AND assigned_to IS NULL AND (state = 'routing' OR (state = 'held' AND held_by = ?))")
+        .run(staffId, now, id, this.org.id, staffId).changes === 1;
     } catch (err) {
       if (!/UNIQUE/.test(err.message)) throw err; // unique index: this person already has an open request
     }
@@ -224,10 +226,43 @@ export class Desk {
     return true;
   }
 
+  // ---------------- a personal line ----------------
+  // "Hold for me": the ringing stops, and this customer waits for one person.
+  // Allowed during a call too, which is when people need it most.
+  line(staffId) {
+    return this.db.prepare("SELECT * FROM requests WHERE org_id = ? AND held_by = ? AND state = 'held' ORDER BY held_at, created_at").all(this.org.id, staffId);
+  }
+  // What a person who is in a call may hold for later.
+  waitingFor(staffId) {
+    return this.openRequests().filter((r) => r.state === 'routing' && this.reachable(r).some((s) => s.id === staffId));
+  }
+  hold(id, staffId, now = Date.now()) {
+    if (!this.waitingFor(staffId).some((r) => r.id === id) || this.line(staffId).length >= 20) return false;
+    const won = this.db.prepare("UPDATE requests SET state = 'held', held_by = ?, held_at = ?, step_deadline = NULL WHERE id = ? AND org_id = ? AND state = 'routing'")
+      .run(staffId, now, id, this.org.id).changes === 1;
+    if (won) {
+      this.log('request.held', { requestId: id, staffId, now });
+      this.route(now);
+    }
+    return won;
+  }
+  // Back to everyone, with a full new wait.
+  unhold(id, staffId, now = Date.now()) {
+    const ok = this.db.prepare("UPDATE requests SET state = 'routing', held_by = NULL, held_at = NULL, step = 0, step_deadline = ? WHERE id = ? AND org_id = ? AND state = 'held' AND held_by = ?")
+      .run(this.deadline(0, now), id, this.org.id, staffId).changes === 1;
+    if (ok) {
+      this.db.prepare('DELETE FROM offers WHERE request_id = ? AND declined = 0').run(id);
+      this.log('request.unheld', { requestId: id, staffId, now });
+      this.route(now);
+    }
+    return ok;
+  }
+
   setStatus(staffId, status) {
     if (!['available', 'away'].includes(status)) return;
     this.db.prepare('UPDATE staff SET status = ? WHERE org_id = ? AND id = ?').run(status, this.org.id, staffId);
     this.log('staff.status', { staffId, detail: status });
+    if (status === 'away') for (const r of this.line(staffId)) this.unhold(r.id, staffId);
     this.route();
   }
   setOptIn(staffId, yes) {
@@ -249,7 +284,7 @@ export class Desk {
     const req = this.request(id);
     if (!req) return false;
     const inSession = ['accepted', 'active'].includes(req.state);
-    if (!inSession && !['routing', 'unavailable'].includes(req.state)) return false; // already over
+    if (!inSession && !['routing', 'held', 'unavailable'].includes(req.state)) return false; // already over
     const state = inSession ? 'completed' : req.state === 'unavailable' ? 'unavailable' : 'cancelled';
     this.db.prepare('UPDATE requests SET state = ?, resolved = ?, step_deadline = NULL, ended_at = ? WHERE id = ? AND org_id = ?')
       .run(state, resolved === null ? null : Number(resolved), now, id, this.org.id);

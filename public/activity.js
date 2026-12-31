@@ -30,11 +30,13 @@ async function load() {
 function draw({ totals, rings, people, slowSeconds }) {
   const waiting = rings.filter((r) => r.state === 'waiting');
   const late = waiting.filter((r) => r.slow);
-  $('live').hidden = !waiting.length;
+  const held = rings.filter((r) => r.state === 'held');
+  $('live').hidden = !waiting.length && !held.length;
   $('live').dataset.late = late.length > 0;
   $('live').replaceChildren(
-    el('h1', late.length ? `Nobody has answered for ${time(Math.max(...late.map((r) => r.seconds)))}` : `${plural(waiting.length, 'customer is', 'customers are')} waiting`),
+    el('h1', late.length ? `Nobody has answered for ${time(Math.max(...late.map((r) => r.seconds)))}` : waiting.length ? `${plural(waiting.length, 'customer is', 'customers are')} waiting` : `${plural(held.length, 'customer is', 'customers are')} in line`),
     ...waiting.map((r) => el('p', `${r.topic}, ${time(r.seconds)}. ${r.asked.length ? `Ringing: ${r.asked.filter((a) => a.result === 'ringing').map((a) => a.name).join(', ') || 'nobody left to ask'}` : 'Nobody is available to ring'}.`)),
+    ...held.map((r) => el('p', `${r.topic}, in ${r.held.name}'s line. Waiting ${time(r.seconds)} in total.`)),
   );
   document.title = late.length ? `(${late.length}) Nobody answered` : 'Activity';
 
@@ -49,16 +51,17 @@ function draw({ totals, rings, people, slowSeconds }) {
     box('Customer left', totals.left), box(`Waited over ${slowSeconds} s`, totals.slow, totals.slow), box('Usual wait', totals.usualSeconds === null ? 'None yet' : time(totals.usualSeconds)),
   );
 
-  const TITLE = { waiting: 'Waiting now', answered: 'Answered', missed: 'Nobody answered', left: 'Customer left before an answer' };
+  const TITLE = { held: 'In line', back: 'Put back for everyone', waiting: 'Waiting now', answered: 'Answered', missed: 'Nobody answered', left: 'Customer left before an answer' };
   $('rings').replaceChildren(...(rings.length ? rings.map((r) => {
     const li = el('li', '', r.slow || r.state === 'missed' ? 'warn' : '');
     const main = el('div');
     main.append(el('strong', r.state === 'answered' ? `${r.by} answered` : TITLE[r.state]), el('span', `${r.topic}${r.again ? ', asked again' : ''}`));
+    if (r.held) main.append(el('span', `${r.held.name} put them in line after ${time(r.held.seconds)}`));
     const silent = r.asked.filter((a) => a.result === 'no answer');
     const no = r.asked.filter((a) => a.result === 'declined');
     if (silent.length) main.append(el('span', `Rang without an answer: ${names(silent)}`));
     if (no.length) main.append(el('span', `Declined: ${names(no)}`));
-    if (!r.asked.length) main.append(el('span', 'Nobody was available to ring'));
+    if (!r.asked.length && !r.held) main.append(el('span', 'Nobody was available to ring'));
     const side = el('div');
     side.append(el('b', time(r.seconds)), el('span', new Date(r.at).toLocaleString([], { ...(days > 1 ? { weekday: 'short' } : {}), hour: 'numeric', minute: '2-digit' })));
     li.append(main, side);

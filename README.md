@@ -1,210 +1,173 @@
 # liveConnect
 
-**Helps a customer reach a real person. If the first person does not answer, the request climbs a chain of people, up to the team lead.**
+**Press one button and reach a real person. If the first person does not answer, liveConnect keeps asking the next one until somebody does.**
 
-Works for any company with a different settings file. The demo uses neutral names, and there is a hotel version too.
+A customer opens a page or scans a QR code. No app, no account. The request rings the company's team, on their laptops and on their phones. Whoever accepts first joins by chat, voice, video or screen sharing.
 
-Status: working demo. Not ready for real customer data (see [Limits](#limits)).
+It is made for any company whose customers sometimes need a human right now: hotels first, then software support teams.
 
-## Run it
+> Status: working demo. Please do not use it with real customer data yet. See [Limits](#limits).
 
-Needs Node.js 22.13 or newer.
+## The problem
+
+A customer has a problem at midnight. The front desk is busy, the phone rings and nobody picks up. The customer cannot tell if anyone is coming, and the manager never finds out it happened.
+
+liveConnect fixes three things:
+
+1. **Someone else is asked** when the first person does not answer.
+2. **The customer always knows** who is being asked and where they are in line.
+3. **The owner can see** every ring, how long it took and who missed it.
+
+## How it works
+
+```mermaid
+flowchart TD
+    A([Customer asks for help]) --> B[Support team rings]
+    B -->|no answer in 20 s| C[Senior support rings too]
+    C -->|no answer| D[On-call support rings too]
+    D -->|no answer| E[Team lead rings too]
+    B & C & D & E -->|first to accept| F([Chat, voice, video, screen])
+    E -->|nobody after 4 minutes| G[Customer is told honestly and can try again]
+    G --> B
+```
+
+Every company writes its own chain: any names, any number of steps, any waiting times. Earlier people keep ringing, so the fastest one always wins.
+
+### When you are busy: Hold for me
+
+```mermaid
+sequenceDiagram
+    actor C as Customer
+    participant L as liveConnect
+    actor A as Amina, in a call
+    actor T as Rest of the team
+    C->>L: I need help
+    L->>T: Ring, ring
+    L-->>A: 1 waiting (silent)
+    A->>L: Hold for me
+    L->>T: Stop ringing
+    L->>C: Amina will be with you soon. You are next in line.
+    Note over A: Finishes her call
+    A->>L: Start
+    L->>C: Connected to Amina
+```
+
+If Amina goes away, her whole line rings for everyone again, so nobody is forgotten.
+
+### When you cannot solve it: Escalate
+
+```mermaid
+sequenceDiagram
+    actor C as Customer
+    actor S as Staff
+    participant L as liveConnect
+    actor X as Specialists, no app needed
+    C->>S: In a call
+    S->>L: Private note and who to ask
+    L->>X: One-time link by email, Slack or copy
+    X->>L: First one presses Join
+    L-->>S: Yusuf is ready
+    S->>L: Hand over
+    L->>C: Yusuf has joined and will help you from here
+    Note over C,X: The chat continues. The customer never sees the note.
+```
+
+## What it can do
+
+| For customers | For staff | For the owner |
+| :--- | :--- | :--- |
+| Works in the browser, on any phone | Phone rings until someone accepts, even with the app closed | Silent Activity page |
+| Chat, voice, video, screen sharing from a computer | Accept, Decline or Hold for me | Alert when nobody answers in 40 seconds |
+| Sees who is being asked and their place in line | Escalate to a specialist with a private note | Rings answered and missed, per person |
+| Mic and camera stay off until they turn them on | Installs on the home screen, no app store | Own chain, names, topics and times |
+
+## Try it
+
+You need [Node.js](https://nodejs.org) 22.13 or newer.
 
 ```bash
+git clone -b routing-mvp https://github.com/William-franklyn/liveConnect.git
+cd liveConnect
 npm install
 npm start
 ```
 
-If a phone says the address was not found with `--online`, its Wi-Fi is blocking or has not learned the link yet. Use mobile data, or set the DNS of that Wi-Fi to `1.1.1.1` in the phone's settings.
+1. Open the **ADMIN** link from the terminal. The PIN is `0000`. Choose a name and switch on **available**.
+2. Scan the QR code with your phone and ask for help.
+3. Press **Accept** on the laptop. You are connected.
 
-The terminal prints two links and a QR code:
+To let people join from anywhere and to get alerts on phones, start with `npm start -- --online`. The [guide](https://github.com/William-franklyn/liveConnect/blob/routing-mvp/docs/GUIDE.md) explains every option, phone alerts, email, Slack and how to write your own chain.
 
-- **CUSTOMER:** what a customer opens or scans.
-- **ADMIN:** the staff dashboard on your laptop. The PIN is `0000`.
+## How it is built
 
-To see the whole journey:
-
-1. Open the admin link, enter the PIN and choose **William** (support team). Turn on the availability switch.
-2. Open the admin link again in a second window as **Salma** (team lead) and turn that on too.
-3. Scan the QR code with a phone and ask for help.
-4. Do nothing there. After 20 seconds the request climbs. The steps with nobody there are skipped, so it goes straight to the team lead, who sees why each step missed it.
-
-`http://localhost:8080/` shows a pretend company website with the button on it.
-
-| Command | What it does |
-| :--- | :--- |
-| `npm start -- --online` | Also makes a free public link (needs `cloudflared`), so a customer in another country can join |
-| `npm start -- --url https://...` | Uses a permanent address you already have (see [Alerts on phones](#alerts-on-phones)) |
-| `npm start -- --new-keys` | Prints private links for staff who join from outside your Wi-Fi, and cancels old ones, connected phones included |
-| `npm start -- --config config/hotel.json` | Runs the hotel version |
-| `npm run report` | Shows how many people reached a human, and how many went all the way to the last step |
-| `npm test` | Runs the automated tests |
-
-## The chain of people
-
-Each business writes its own chain in a settings file. There can be any number of steps, with any number of people in each. No code changes.
-
-| `config/demo.json` (default) | `config/hotel.json` |
-| :--- | :--- |
-| Support team | Front desk |
-| Senior support | Concierge |
-| On-call support | Guest relations |
-| Team lead | On-call staff |
-| | Hotel manager |
-
-```json
-{
-  "name": "On-call support",
-  "seconds": 20,
-  "mustAgree": true,
-  "people": [{ "id": "oncall1", "name": "Juma", "categories": ["account"] }]
-}
+```mermaid
+flowchart LR
+    subgraph Browsers
+        C[Customer page]
+        S[Staff dashboard<br/>and phone app]
+        O[Activity page]
+    end
+    subgraph Server[Node.js server]
+        H[hub.js<br/>live connections]
+        D[desk.js<br/>the rules]
+        DB[(SQLite)]
+        P[push.js<br/>phone alerts]
+        N[notify.js<br/>email and Slack]
+    end
+    C <-->|WebSocket| H
+    S <-->|WebSocket| H
+    H <--> D
+    D <--> DB
+    O -->|reads history| DB
+    H --> P
+    H --> N
+    P -.->|Apple, Google, Mozilla| S
+    C <==>|"voice and video, direct (WebRTC)"| S
 ```
 
-- `seconds`: how long this step has before the next one is asked too.
-- `waitSeconds` (at the top of the file): how long everyone keeps ringing in total before the customer is told that nobody answered. The demo uses 180, which is 3 minutes.
-- `mustAgree`: people here are only asked after they agree to be on call.
-- `categories`: topics this person covers. Leave it out for all topics.
+- **The server introduces people, then steps aside.** Voice and video go straight from browser to browser, encrypted.
+- **Two people cannot take the same customer.** Accepting is one atomic database update, so exactly one person wins.
+- **A restart loses nothing.** Requests, lines and deadlines live in the database, not in timers.
+- **It never pretends.** "A person is available now" only shows when someone is connected and free.
 
-`name` at the top of the file is the brand customers see on the page and in the call. Change it to the company's own name to personalize it.
-
-Each person's `name` is shown to the customer on their video. Use first names only. The names here are made up for the demo.
-
-For a quick start nobody has to edit the file: on the sign-in page, type a new name, choose a team and sign in. Names added this way are kept on this laptop and can be removed from the list. Until there are real accounts, anyone with the PIN can pick any name.
-
-Keep each `id` the same once it is in use, because it belongs to that person's history. Restart after changing the file.
-
-A company adds the button to its own website with one line:
-
-```html
-<script src="https://YOUR-LIVECONNECT-ADDRESS/widget.js" defer></script>
-```
-
-## Escalate: quietly ask someone else for help
-
-During a call, staff who cannot solve a problem press **Escalate**, write a short private note and choose who gets it. The customer sees nothing and the call goes on. A timer shows how long the search has taken.
-
-The people on that list do not have liveConnect. They only receive a link. The first one to press **Join** gets it, and everyone else sees that someone is already helping. The winner waits outside the call, reading the note and the chat so far. When the staff member presses **Hand over**, the customer moves to them and sees "Yusuf has joined and will help you from here."
-
-Each company writes its own list, with any names and labels. Leave `escalation` out and there is no Escalate button.
-
-```json
-"escalation": {
-  "seconds": 300,
-  "people": [{ "name": "Yusuf Ali", "label": "Accounts", "email": "yusuf@example.com" }]
-}
-```
-
-**Real email addresses do not belong on GitHub.** Copy the settings to `config/private-demo.json`, which git ignores, add the emails there, and run `npm start -- --config config/private-demo.json`.
-
-Sending needs a one-time setup. Copy `.env.example` to `.env` and fill in what you use:
-
-- **Email:** a Gmail address and an [app password](https://support.google.com/accounts/answer/185833), not your normal password.
-- **Slack:** an [incoming webhook](https://docs.slack.dev/messaging/sending-messages-using-incoming-webhooks) for the channel your specialists read. It posts the note with a Join button.
-- **Neither:** every person still gets a **Copy link** button, so you can send it by WhatsApp or anything else.
-
-Specialists outside your Wi-Fi need `--online`, because the links use the same address as the customer link.
-
-## Alerts on phones
-
-Staff can put liveConnect on their phone's home screen. Their phone then rings when someone needs help, even with the app closed. It is free and there is no app store.
-
-1. Start with a public address: `npm start -- --online`. A phone will not install the app from a Wi-Fi address.
-2. On the admin page, press **Connect my phone** and scan the code.
-3. iPhone (iOS 16.4 or newer): tap Share, then **Add to Home Screen**, and open liveConnect from there. Android: just continue in the browser.
-4. Type the six digit code and turn on the availability switch. The same tap asks to allow alerts. If alerts are off, a red reminder stays at the top of the app.
-5. Press **Send me a test** and lock the phone.
-
-The phone rings every 4 seconds until someone accepts. It also stops when you decline or switch off, when the customer leaves, or when the last step runs out of time. An open dashboard keeps sounding too.
-
-**A free alert cannot ring through silent mode.** Only an app from the App Store or a real phone call can.
-
-**The address must stay the same.** The app and its alerts belong to one address. Without the setup below, `--online` uses a Cloudflare test link: it changes at every start, so the app must be added again, and since December 2026 new links can take [2 to 14 minutes or more](https://github.com/cloudflare/cloudflared/issues/1835) to work.
-
-### A free address that never changes (do this once)
-
-1. Install [Tailscale](https://tailscale.com/download) on the laptop and sign in.
-2. Run `npm start -- --online`. liveConnect notices Tailscale and uses it by itself.
-3. The first time, the terminal shows a page to open. Allow public links there. The very first link can take up to 10 minutes.
-
-After that every start gives the same address. Phones and customers do not need Tailscale. The laptop must stay on, so a real business needs a proper server. If you have another permanent address, use `npm start -- --url https://...`.
-
-## Activity: which rings were slow or missed
-
-`http://localhost:8080/activity` is for the owner or manager. It never makes a sound. It shows who is waiting right now, how long every ring took, who answered, who it rang for without an answer, and totals per person. A ring that waits 40 seconds or more is marked in red. Change `slowSeconds` in the settings file to use another limit. Customer names and messages are not shown.
-
-It uses the admin PIN and only opens on the laptop or its Wi-Fi.
-
-## How a request moves
+One request, from start to finish:
 
 ```mermaid
 stateDiagram-v2
-    [*] --> Step1: customer asks
-    Step1 --> NextStep: time is up, all declined, or nobody is there
-    NextStep --> LastStep: same rule, for as many steps as you set
-    Step1 --> Session: someone accepts
-    NextStep --> Session: someone accepts
-    LastStep --> Session: the last step accepts
-    LastStep --> Unavailable: time is up
-    Unavailable --> Step1: customer taps Keep trying
-    Session --> [*]: either side ends
-    Session --> Step1: staff member loses connection for 30 s
+    [*] --> Ringing: customer asks
+    Ringing --> InLine: Hold for me
+    InLine --> Ringing: put back
+    Ringing --> InCall: Accept
+    InLine --> InCall: Start
+    InCall --> Ringing: staff lost connection
+    Ringing --> NobodyAnswered: time is up
+    NobodyAnswered --> Ringing: Keep trying
+    InCall --> [*]: finished
 ```
 
-## How it works under the hood
-
-| File | Job |
-| :--- | :--- |
-| `server/desk.js` | The rules: who can be asked, who wins, when to climb the chain |
-| `server/hub.js` | Live connections. Passes chat and call setup between the two people in a session |
-| `server/activity.js`, `public/activity.*` | The owner's overview of rings, read from the event history |
-| `server/tailscale.js`, `server/tunnel.js` | The two ways to get a public address |
-| `server/reach.js` | Waits until a new public link really works before showing it |
-| `server/push.js`, `public/sw.js` | Alerts on phones: sending them, and showing them on the phone |
-| `server/notify.js` | Sends escalation links by email and Slack |
-| `server/db.js` | Tables (SQLite, built into Node) and staff keys |
-| `server/app.js` | Serves pages and the small API |
-| `server/safety.js` | Card number hiding, rate limits, visitor address |
-| `public/call.js` | The WebRTC call, shared by both sides |
-| `public/help.js`, `public/staff.js` | Customer page and staff dashboard |
-| `public/backdrop.js` | The city photos. Change `MINUTES` to set how often they change |
-| `public/widget.js` | The button for a company's website |
-
-- **Two people click Accept together.** Accepting is one SQL `UPDATE ... WHERE state = 'routing' AND assigned_to IS NULL`. The database runs one at a time, so the second finds nothing left to update. A unique index also stops one person from holding two requests.
-- **The circle grows, it does not move.** When step 2 is asked, step 1 can still accept, so the customer gets whoever is fastest.
-- **The reasons are fair.** Each missed step is saved as no answer, busy, declined or not available. A team lead can tell a busy team from an empty one. Customers only see "Could not answer".
-- **Escalation survives a restart.** The deadline is saved in the database and checked every second. A `setTimeout` would be lost if the server stopped.
-- **Availability is never guessed.** "A person is available now" means someone is connected, set to available, and not busy. If the button cannot reach the server, it shows no status at all.
-- **A Wi-Fi blink is not an absence.** If staff just dropped, the server waits 8 seconds before deciding nobody is there.
-- **The call is direct.** Voice and video go browser to browser over WebRTC (or through a TURN relay if you set one). The server only introduces the two sides, so a call continues even while the server restarts.
-- **No call collisions.** Staff always offer and customers always answer. Three empty lanes (mic, camera, screen) are agreed at the start, and `replaceTrack()` fills them later.
-- **Two specialists press Join together.** The same trick as Accept: one `UPDATE ... WHERE state = 'open'`, so only one can win.
-- **Phone alerts use web push.** Each browser gives us a private delivery address run by Apple, Google or Mozilla. The message is encrypted so only that phone can read it, and it holds only the topic, because alerts show on a locked screen. If the app was removed, the service says so and we forget that phone.
-- **A phone is not a person.** When only phones can be reached, customers read "we can alert someone on their phone", not "a person is available now".
-- **Opening an invite does not use it up.** Mail programs open links by themselves to scan them, so joining needs a press.
-- **The note stays private.** The server never sends it, or the list of people, to the customer. Emails and Slack leave out the customer's name.
-- **Handing over is one change in the database.** The request gets a new owner, so the old one is out at once. The two browsers then set up a new direct call.
-- **Staff cannot reach other sessions.** The server looks up which session belongs to a person. The browser never names it.
+Made with plain JavaScript, Node.js, WebSockets, WebRTC, Web Push and SQLite. No frontend framework. The tests run with `npm test`.
 
 ## Privacy
 
-- Mic, camera and screen are off until each person turns them on. Nothing is recorded. Chat is kept in memory only until the session ends, then deleted.
-- The database does keep the name, category, description and reference the customer typed, plus a history of events.
-- Before accepting, staff see only the category, the wait and which steps missed it.
-- Anything that looks like a card number is hidden in chat and descriptions.
-- A reference number is marked "not verified", because typing one proves nothing.
+- Nothing is recorded. Chat is deleted when the session ends.
+- Staff see only the topic and the waiting time until they accept.
+- liveConnect never puts the customer's name in phone alerts, emails or Slack messages.
+- Anything that looks like a card number is hidden.
+- The database keeps the name, topic, description and order number the customer typed, plus the history of rings.
 
 ## Limits
 
-- Customer identity is not verified yet.
-- **The admin PIN is `0000` and visible in the code, so it is for demos only.** It is refused through any public address, but anyone on your Wi-Fi can use it. Real accounts must replace it.
-- There is no team lead screen.
-- Everyone in the chain, the team lead included, must keep the dashboard open or have a connected phone. There are no phone calls or WhatsApp alerts yet.
+- The admin PIN is `0000` and everyone can read it here. It is refused from the internet, but real staff accounts must replace it before real use.
+- Customer identity is not checked, and stored requests are not deleted automatically yet.
 - One server runs one company at a time.
-- There is no deletion schedule for stored requests yet.
-- Strict networks need a TURN relay: set `TURN_URL`, `TURN_USERNAME` and `TURN_CREDENTIAL`.
-- The AI copilot is not built.
+- Phones cannot share their screen from a browser, and alerts cannot ring through silent mode. Both need a real app.
+
+## Next
+
+- Personal sign-in for every staff member
+- One system for many companies
+- Live transcription, only with the customer's permission
 
 ## Credits
 
-Built by William Mahunda. The Onest typeface is included under the SIL Open Font License. City photos are CC0, credited in `public/cities/CREDITS.md`. Started from [Hotspot Hangout](https://github.com/William-franklyn/hotspot-hangout) by William Mahunda and Mike Maeda. The secure link, public tunnel and network helpers come from there. MIT License.
+Built by William Mahunda. It started from [Hotspot Hangout](https://github.com/William-franklyn/hotspot-hangout) by William Mahunda and Mike Maeda, which provided the secure link, public tunnel and network helpers. The Onest typeface is under the SIL Open Font License and the city photos are CC0. MIT License.
