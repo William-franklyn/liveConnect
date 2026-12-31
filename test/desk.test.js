@@ -871,9 +871,9 @@ test('captions: one computer writes both voices, with the right names, and they 
   const { app, a, c, view, socket } = await talking(t);
   assert.equal(view(a).possible, false, 'two phones: no captions, and we say so');
   c.tell({ type: 'caption', who: 'me', text: 'too early', final: true });
-  c.tell({ type: 'caption_able', able: true });
+  c.tell({ type: 'able', caption: true });
   await c.until((m) => m.captions?.write);
-  a.tell({ type: 'caption_able', able: true });
+  a.tell({ type: 'able', caption: true });
   await a.until((m) => m.captions?.write);
   await wait(30);
   assert.equal(view(c).write, false, 'staff first, never both at once');
@@ -896,7 +896,7 @@ test('captions: one computer writes both voices, with the right names, and they 
 
 test('captions: staff cannot undo a customer who switched them off', async (t) => {
   const { a, c, view } = await talking(t);
-  a.tell({ type: 'caption_able', able: true });
+  a.tell({ type: 'able', caption: true });
   await a.until((m) => m.captions?.write);
   c.tell({ type: 'captions', on: false });
   await a.until((m) => m.captions?.offByCustomer);

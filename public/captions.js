@@ -25,12 +25,12 @@ export class Captioner {
   }
 
   // Call this whenever something changes. A null track means that voice is off.
-  update(tracks, language) {
+  update(tracks, languages) {
     for (const who of ['me', 'them']) {
       const track = tracks[who]?.readyState === 'live' ? tracks[who] : null;
-      if (this.voices[who]?.track === track) continue;
+      if (this.voices[who]?.track === (track ?? undefined) && (!track || this.voices[who].language === languages[who])) continue;
       this.stop(who);
-      if (track) this.listen(who, track, language);
+      if (track) this.listen(who, track, languages[who]);
     }
   }
   stop(who) {
@@ -45,7 +45,7 @@ export class Captioner {
 
   listen(who, track, language) {
     const recognition = new Speech();
-    const voice = (this.voices[who] = { track, recognition, failures: 0 });
+    const voice = (this.voices[who] = { track, language, recognition, failures: 0 });
     const mine = () => this.voices[who] === voice; // false once it was replaced
     let sent = 0;
     Object.assign(recognition, { lang: language, continuous: true, interimResults: true });

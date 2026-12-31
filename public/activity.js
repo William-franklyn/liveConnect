@@ -1,5 +1,6 @@
 // activity.js : the owner's silent overview. It never rings. It shows which
 // rings are waiting now, how long each one took, and who picked up.
+import { currentLanguage, ready, t } from '/i18n.js';
 import { readJson } from '/call.js';
 
 const $ = (id) => document.getElementById(id);
@@ -14,7 +15,7 @@ function el(tag, text = '', cls = '') {
   return n;
 }
 const time = (s) => (s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${s % 60} s`);
-const names = (list) => list.map((a) => `${a.name} (${time(a.seconds).replaceAll(' ', '\u00a0')})`).join(', ');
+const names = (list) => list.map((a) => `${a.name} (${t(time(a.seconds)).replaceAll(' ', '\u00a0')})`).join(', ');
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
 async function load(extra) {
@@ -65,7 +66,7 @@ function draw({ totals, rings, people, slowSeconds, blocks }) {
     if (!r.asked.length && !r.held) main.append(el('span', 'Nobody was available to ring'));
     if (r.ip) main.append(el('span', `Address ${r.ip}`));
     const side = el('div');
-    side.append(el('b', time(r.seconds)), el('span', new Date(r.at).toLocaleString([], { ...(days > 1 ? { weekday: 'short' } : {}), hour: 'numeric', minute: '2-digit' })));
+    side.append(el('b', time(r.seconds)), el('span', new Date(r.at).toLocaleString(currentLanguage(), { ...(days > 1 ? { weekday: 'short' } : {}), hour: 'numeric', minute: '2-digit' })));
     li.append(main, side);
     return li;
   }) : [el('li', 'No rings yet in this period.', 'none')]));
@@ -74,7 +75,7 @@ function draw({ totals, rings, people, slowSeconds, blocks }) {
   const now = JSON.stringify(blocks);
   if (now !== drawnBlocks) { // rebuilt only on a change, so Unblock does not move under a finger
     drawnBlocks = now;
-    const day = (t) => new Date(t).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+    const day = (t) => new Date(t).toLocaleString(currentLanguage(), { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
     $('blocks').replaceChildren(...blocks.map((b) => {
       const li = el('li');
       const main = el('div');
@@ -108,5 +109,6 @@ const refresh = () => load().catch((err) => {
 $('pin-form').onsubmit = (e) => { e.preventDefault(); pin = $('pin').value; refresh(); };
 $('pin').oninput = () => { if ($('pin').value.length === 4) $('pin-form').requestSubmit(); };
 for (const b of $('period').children) b.onclick = () => { days = Number(b.dataset.days); refresh(); };
+await ready;
 if (pin) refresh(); else $('signin').hidden = false;
 setInterval(() => { if (pin && !$('report').hidden) refresh(); }, 2000);

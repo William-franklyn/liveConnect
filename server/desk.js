@@ -19,6 +19,7 @@ import { hash, newSecret, BY_LINK } from './db.js';
 import { maskCards } from './safety.js';
 
 export const helperId = (escalationId) => `esc-${escalationId}`;
+export const cleanLanguage = (code) => (/^[a-z]{2}(-[A-Z][a-z]{3})?$/.test(code) ? code : null);
 const DAY = 24 * 60 * 60_000;
 const clip = (v, max) => maskCards(String(v ?? '').replace(/\s+/g, ' ').trim()).slice(0, max);
 
@@ -176,15 +177,15 @@ export class Desk {
   }
 
   // ---------------- customer actions ----------------
-  create({ name, category, description, bookingRef, agreed } = {}, now = Date.now(), { ip = null, device = null } = {}) {
+  create({ name, category, description, bookingRef, agreed, language } = {}, now = Date.now(), { ip = null, device = null } = {}) {
     if (!Object.hasOwn(this.org.categories, category)) throw new Error('Please choose what you need help with.');
     const id = crypto.randomUUID();
     const token = newSecret(); // proves "I am the person who made this request"
     this.db.prepare(`INSERT INTO requests
-      (id, org_id, token_hash, customer_name, category, description, booking_ref, state, step, step_deadline, created_at, agreed_terms, ip, device)
-      VALUES (?, ?, ?, ?, ?, ?, ?, 'routing', 0, ?, ?, ?, ?, ?)`)
+      (id, org_id, token_hash, customer_name, category, description, booking_ref, state, step, step_deadline, created_at, agreed_terms, ip, device, language)
+      VALUES (?, ?, ?, ?, ?, ?, ?, 'routing', 0, ?, ?, ?, ?, ?, ?)`)
       .run(id, this.org.id, hash(token), clip(name, 40) || 'Customer', category, clip(description, 500), clip(bookingRef, 40),
-        this.deadline(0, now), now, agreed ? clip(agreed, 20) : null, ip, device && hash(device));
+        this.deadline(0, now), now, agreed ? clip(agreed, 20) : null, ip, device && hash(device), cleanLanguage(language) || 'en');
     this.log('request.created', { requestId: id, detail: category, now });
     this.route(now);
     return { id, token };
@@ -231,6 +232,10 @@ export class Desk {
     this.log('request.declined', { requestId: id, staffId, now });
     this.route(now);
     return true;
+  }
+
+  setLanguage(id, code) {
+    if (cleanLanguage(code)) this.db.prepare('UPDATE requests SET language = ? WHERE id = ? AND org_id = ?').run(code, id, this.org.id);
   }
 
   // ---------------- blocking ----------------

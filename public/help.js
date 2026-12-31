@@ -1,4 +1,5 @@
 // help.js : the customer's page.
+import { currentLanguage, ready } from '/i18n.js';
 import { Call, connect, readJson } from '/call.js';
 
 const $ = (id) => document.getElementById(id);
@@ -8,7 +9,7 @@ const show = (id) => {
   $('page').hidden = id === 'call';
 };
 const STATUS = {
-  now: 'A person is available now.',
+  now: 'A person is available now',
   backup: 'The main team is away, but on-call staff are available.',
   phone: 'Nobody is at the desk, but we can alert someone on their phone.',
   busy: 'Our team is helping others right now. You can still ask and wait.',
@@ -50,7 +51,7 @@ $('ask-form').onsubmit = async (e) => {
   try {
     const res = await fetch('/api/requests', {
       method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ category: $('ask-form').elements.category.value, description: $('description').value, name: $('name').value, bookingRef: $('booking').value, agreed: org.terms }),
+      body: JSON.stringify({ category: $('ask-form').elements.category.value, description: $('description').value, name: $('name').value, bookingRef: $('booking').value, agreed: org.terms, language: currentLanguage() }),
     });
     const body = await readJson(res);
     if (!res.ok) throw new Error(body.error);
@@ -101,6 +102,7 @@ function update(s) {
     const swapped = helperId && helperId !== s.helperId;
     helperId = s.helperId;
     call.start(s.iceServers);
+    call.setLanguages(s.languages);
     call.setCaptions(s.captions);
     call.setPeer(org.name, s.helper, s.helperOnline);
     if (swapped) call.swap(s.helper);
@@ -159,6 +161,7 @@ $('end').onclick = () => link?.send({ type: 'leave' });
 $('retry').onclick = () => { waitingSince = Date.now(); link?.send({ type: 'retry' }); };
 $('again').onclick = () => { show('ask'); availability(); };
 
+await ready; // so nobody sees a flash of English
 const saved = sessionStorage.getItem('request');
 if (saved) begin(saved);
 else show('terms'); // everyone agrees first, every time they open the link

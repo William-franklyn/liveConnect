@@ -11,17 +11,23 @@ import QRCode from 'qrcode';
 import { openDb, syncStaff, checkOrg, newSecret } from './db.js';
 import { Desk } from './desk.js';
 import { Hub } from './hub.js';
+import { COMPLETE, wordsFor } from './words.js';
 import { activity } from './activity.js';
 import { createPusher } from './push.js';
 import { RateLimit, clientIp, isLocal, pinOk } from './safety.js';
 
 const PUBLIC = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.webp': 'image/webp', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.webp': 'image/webp', '.png': 'image/png', '.json': 'application/json', '.webmanifest': 'application/manifest+json' };
 // Change this date whenever the terms in public/help.html change. Every request
 // saves which version the customer agreed to.
 const TERMS = '2026-12-30b';
 
 const PAGES = { '/': 'index.html', '/help': 'help.html', '/admin': 'staff.html', '/staff': 'staff.html', '/join': 'staff.html', '/app': 'staff.html', '/activity': 'activity.html' };
+// The words under the button on the company's own website.
+const WIDGET = {
+  now: 'A person is available now', backup: 'On-call staff are available', phone: 'We can alert someone for you',
+  busy: 'Our team is helping others', none: 'Nobody is available right now',
+};
 const HEADERS = {
   'cache-control': 'no-cache',
   'x-content-type-options': 'nosniff',
@@ -35,6 +41,15 @@ export function createApp({ org, dbFile, newKeys = false, tls = null, iceServers
   const db = openDb(dbFile);
   const issuedKeys = syncStaff(db, org, { newKeys });
   const desk = new Desk(db, org);
+  // What the person who set the company up chose wins over the settings file.
+  const chosen = db.prepare('SELECT language, guests FROM companies WHERE org_id = ?').get(org.id);
+  if (chosen) Object.assign(org, chosen);
+  if (!COMPLETE.includes(org.language)) org.language = null; // null: nobody has chosen yet
+  const chooseLanguage = ({ language, guests }) => {
+    if (!COMPLETE.includes(language)) throw new Error('Choose a language from the list.');
+    Object.assign(org, { language, guests: guests === 'auto' ? 'auto' : 'company' });
+    db.prepare('INSERT OR REPLACE INTO companies (org_id, language, guests) VALUES (?, ?, ?)').run(org.id, org.language, org.guests);
+  };
   // The address customers should open. index.js fills it in once it knows it.
   let customerUrl = '';
   let linkNote = ''; // shown on the admin page when something is wrong with the link
@@ -60,16 +75,19 @@ export function createApp({ org, dbFile, newKeys = false, tls = null, iceServers
     }
     if (req.method === 'GET' && pathname === '/api/availability') {
       res.setHeader('access-control-allow-origin', '*'); // the widget asks from the hotel's own website
-      return json(res, 200, { status: desk.availability() });
+      const status = desk.availability();
+      const t = wordsFor(org.language);
+      return json(res, 200, { status, title: t('Talk to a human'), text: t(WIDGET[status]) });
     }
     // Admin page: check the PIN, then say who you can sign in as.
     if (req.method === 'POST' && pathname === '/api/admin') {
       const body = await readBody(req, 1024).then(JSON.parse).catch(() => null);
       if (!pinOk(req, body?.pin)) return json(res, 403, { error: !isLocal(req) ? 'The admin page only works on the laptop or its Wi-Fi.' : 'Wrong PIN.' });
       try {
+        if (body.company) chooseLanguage(body.company);
         if (body.remove) desk.removePerson(body.remove);
         const id = body.add ? desk.addPerson(body.add.name, body.add.step) : null;
-        return json(res, 200, { staff: desk.team(), steps: org.steps.map((s) => s.name), id });
+        return json(res, 200, { staff: desk.team(), steps: org.steps.map((s) => s.name), company: { language: org.language, guests: org.guests }, id });
       } catch (err) {
         return json(res, 400, { error: err.message });
       }
@@ -111,12 +129,14 @@ export function createApp({ org, dbFile, newKeys = false, tls = null, iceServers
         return json(res, 400, { error: err.message });
       }
     }
-    const file = PAGES[pathname] || (/^\/(fonts\/|cities\/)?[\w-]+\.(js|css|svg|woff2|webp|png|webmanifest)$/.test(pathname) ? pathname.slice(1) : null);
+    const file = PAGES[pathname] || (/^\/(fonts\/|cities\/|words\/)?[\w-]+\.(js|json|css|svg|woff2|webp|png|webmanifest)$/.test(pathname) ? pathname.slice(1) : null);
     if (req.method !== 'GET' || !file) return json(res, 404, { error: 'Not found' });
     fs.readFile(path.join(PUBLIC, file), (err, data) => {
       if (err) return json(res, 404, { error: 'Not found' });
       const keep = /\.(webp|woff2)$/.test(file) ? { 'cache-control': 'public, max-age=604800' } : {}; // photos and fonts: a week
       res.writeHead(200, { ...HEADERS, 'content-type': TYPES[path.extname(file)], ...keep });
+      // The company's language is in the page from the first moment, so nothing flashes in English.
+      if (file.endsWith('.html') && org.language) data = String(data).replace('<html lang="en">', `<html lang="${org.language}" data-company="${org.language}" data-guests="${org.guests === 'auto' ? 'auto' : 'company'}">`);
       res.end(data);
     });
   };

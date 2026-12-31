@@ -8,6 +8,9 @@
 // something on just drops a track into its lane with replaceTrack().
 
 import { Captioner, canCaption } from '/captions.js';
+import { currentLanguage, mountPickers, t } from '/i18n.js';
+import { language } from '/languages.js';
+import { Interpreter, canTranslate } from '/translate.js';
 
 const LANES = ['mic', 'cam', 'screen'];
 const $ = (id) => document.getElementById(id);
@@ -39,9 +42,15 @@ export class Call {
 
     this.captioner = new Captioner({
       onText: (c) => this.send({ type: 'caption', ...c }),
-      onFail: () => { this.able = false; this.send({ type: 'caption_able', able: false }); this.addChat('Live captions stopped working. The call goes on.', 'notice'); },
+      onFail: () => { this.able = false; this.send({ type: 'able', caption: false }); this.addChat('Live captions stopped working. The call goes on.', 'notice'); },
     });
     this.able = canCaption();
+    this.translates = canTranslate();
+    this.interpreter = new Interpreter((state, percent) => this.translationState(state, percent));
+    this.words = new Map(); // message id -> what is on the screen for it
+    mountPickers($('call'));
+    addEventListener('language', (e) => { if (this.running) this.send({ type: 'language', code: e.detail }); });
+    $('lang-go').onclick = () => this.interpreter.prepare(this.languages.mine, this.languages.theirs, { tapped: true });
     $('btn-cc').onclick = () => {
       const c = this.captions;
       if (!c?.possible) return this.addChat('Live captions need one of you to be on a computer with Chrome or Edge.', 'notice');
@@ -133,9 +142,9 @@ export class Call {
   // The brand goes at the top. The person's name goes on their own picture.
   setPeer(brand, name, online) {
     $('brand').textContent = brand;
-    $('avatar').textContent = initials(name);
+    $('avatar').textContent = initials(t(name));
     $('remote-label').textContent = name;
-    $('chat-empty-name').textContent = name;
+    $('chat-empty').textContent = `Only you and ${name} can see these messages. They are deleted when the session ends. Never send card numbers or passwords.`;
     this.peerOnline = online;
     this.showStatus();
   }
@@ -156,22 +165,25 @@ export class Call {
     this.showRemote({});
     this.paint();
     this.status('Connecting');
-    this.toldCaptions = null;
+    this.toldCaptions = this.toldLanguages = null;
+    this.words.clear();
     this.remoteMic = false;
-    this.send({ type: 'caption_able', able: this.able });
+    this.sayAbilities();
     this.send({ type: 'ready' });
   }
 
   // Our link to the server dropped and came back. The call itself usually
   // survives that, because it does not go through the server.
   relinked() {
-    if (this.running) this.send({ type: 'caption_able', able: this.able });
+    if (this.running) this.sayAbilities();
     if (this.running && this.pc?.connectionState !== 'connected') this.send({ type: 'ready' });
   }
 
   stop() {
     this.running = false;
-    this.captions = null;
+    this.captions = this.languages = null;
+    this.interpreter.stop();
+    $('lang-bar').hidden = true;
     this.captioner.stopAll();
     for (const id of ['cap-me', 'cap-them']) $(id).hidden = true;
     this.maximize(null);
@@ -199,7 +211,8 @@ export class Call {
   async handle(msg) {
     if (!this.running) return;
     try {
-      if (msg.type === 'chat') this.addChat(msg.text, msg.mine ? 'mine' : 'theirs');
+      if (msg.type === 'chat') this.addChat(msg.text, msg.mine ? 'mine' : 'theirs', { id: msg.id });
+      else if (msg.type === 'translation') this.showTranslation(msg.id, msg.text);
       else if (msg.type === 'caption') this.showCaption(msg);
       else if (msg.type === 'history') this.showHistory(msg.items);
       else if (msg.type === 'notice') this.addChat(msg.text, 'notice');
@@ -340,6 +353,64 @@ export class Call {
     $('local-cam').srcObject = this.tracks.cam ? new MediaStream([this.tracks.cam]) : null;
     this.layout();
   }
+  sayAbilities() {
+    this.send({ type: 'able', caption: this.able, translate: this.translates });
+    this.send({ type: 'language', code: currentLanguage() });
+  }
+
+  // ---------------- translation ----------------
+  // Called on every state update from the server.
+  setLanguages(l) {
+    this.languages = l;
+    if (!l) return;
+    const now = `${l.mine}>${l.theirs}:${l.possible}`;
+    const changed = now !== this.toldLanguages;
+    this.toldLanguages = now;
+    this.feedCaptions();
+    if (l.work) return this.interpreter.prepare(l.mine, l.theirs);
+    this.interpreter.stop();
+    $('lang-bar').hidden = true;
+    if (changed && l.needed) this.addChat(l.possible ? `Messages are translated between ${language(l.theirs).name} and ${language(l.mine).name}.` : 'You speak different languages. To translate, one of you needs a computer with Chrome or Edge.', 'notice');
+  }
+  translationState(state, percent) {
+    const name = language(this.languages?.theirs).name;
+    $('lang-bar').hidden = !['tap', 'loading'].includes(state);
+    $('lang-go').hidden = state !== 'tap';
+    $('lang-text').textContent = state === 'tap' ? `They speak ${name}` : `Getting ${name} ready${percent ? `, ${percent}%` : ''}`;
+    if (state === 'impossible') {
+      this.translates = false;
+      this.send({ type: 'able', translate: false });
+      this.addChat(`This browser cannot translate ${name}. Microsoft Edge knows more languages.`, 'notice');
+    }
+    if (state === 'ready') {
+      this.addChat(`Translating between ${name} and ${language(this.languages.mine).name}. It can make mistakes.`, 'notice');
+      for (const id of [...this.words.keys()].slice(-60)) this.interpret(id); // what was said before it was ready
+      this.onInterpreter?.((text) => this.interpreter.translate(text, false));
+    }
+  }
+  async interpret(id) {
+    const w = this.words.get(id);
+    if (!w || w.done || !this.interpreter.ready) return;
+    w.done = true;
+    try { this.send({ type: 'translation', id, text: await this.interpreter.translate(w.text, w.mine) }); } catch (err) { console.warn('[translate]', err); }
+  }
+  // The translation takes the place of the message, with the original small below.
+  showTranslation(id, text) {
+    const w = this.words.get(id);
+    if (!w) return;
+    w.done = true;
+    w.node.textContent = text;
+    const small = document.createElement('small');
+    small.translate = false;
+    small.dir = 'auto';
+    small.textContent = w.text;
+    w.node.after(small);
+    $('chat-scroll').scrollTop = $('chat-scroll').scrollHeight;
+    if (this.peekId === id) $('chat-peek').textContent = text;
+    const line = $('cap-them');
+    if (line.messageId === id && this.captions?.on) this.captionLine(line, text, 7000);
+  }
+
   // ---------------- live captions ----------------
   // Called on every state update from the server.
   setCaptions(c) {
@@ -357,17 +428,21 @@ export class Call {
   }
   feedCaptions() {
     if (!this.running || !this.captions?.write) return this.captioner.stopAll();
-    this.captioner.update({ me: this.tracks.mic, them: this.remoteMic ? this.remoteVoice : null }, this.captions.language);
+    this.captioner.update({ me: this.tracks.mic, them: this.remoteMic ? this.remoteVoice : null }, { me: language(this.languages?.mine).speech, them: language(this.languages?.theirs).speech });
   }
-  showCaption({ mine, text, final }) {
+  showCaption({ id, mine, text, final }) {
     if (!this.captions?.on) return;
     const line = $(mine ? 'cap-me' : 'cap-them');
-    line.querySelector('b').textContent = mine ? 'You' : $('remote-label').textContent;
+    line.querySelector('b').textContent = mine ? t('You') : $('remote-label').textContent;
+    line.messageId = id;
+    this.captionLine(line, text, final ? 5000 : 9000);
+    if (final) this.addChat(text, mine ? 'mine' : 'theirs', { id, spoken: true });
+  }
+  captionLine(line, text, ms) {
     line.querySelector('span').textContent = text.length > 160 ? `… ${text.slice(-160).replace(/^\S*\s/, '')}` : text;
     line.hidden = false;
     clearTimeout(line.timer);
-    line.timer = setTimeout(() => (line.hidden = true), final ? 5000 : 9000);
-    if (final) this.addChat(text, mine ? 'mine' : 'theirs', { spoken: true });
+    line.timer = setTimeout(() => (line.hidden = true), ms);
   }
 
   showRemote({ mic = false, cam = false, screen = false }) {
@@ -448,20 +523,28 @@ export class Call {
   showHistory(items) {
     $('chat-log').replaceChildren();
     this.lastFrom = null;
-    for (const m of items) this.addChat(m.text, m.mine ? 'mine' : 'theirs', m);
+    this.words.clear();
+    for (const m of items) {
+      this.addChat(m.text, m.mine ? 'mine' : 'theirs', m);
+      if (m.translation) this.showTranslation(m.id, m.translation);
+    }
     this.unread = 0;
     $('unread').hidden = $('chat-peek').hidden = true;
   }
-  addChat(text, who, { at = Date.now(), name = null, spoken = false } = {}) {
+  addChat(text, who, { id = null, at = Date.now(), name = null, spoken = false } = {}) {
     const p = document.createElement('p');
     const author = `${who}${name || ''}${spoken ? ':spoken' : ''}`;
     p.className = `${who}${spoken ? ' spoken' : ''}${author === this.lastFrom ? ' same' : ''}`;
-    p.textContent = text; // textContent, never innerHTML: chat can't inject code
+    const words = document.createElement('span');
+    words.translate = who === 'notice'; // what people write is not ours to change
+    words.dir = 'auto'; // Arabic and Hebrew run the other way
+    p.append(words);
+    words.textContent = text; // textContent, never innerHTML: chat can't inject code
     if (who !== 'notice') {
       $('chat-empty').hidden = true;
-      const t = document.createElement('time');
-      t.textContent = (spoken ? 'Said ' : '') + new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-      p.append(t);
+      const when = document.createElement('time');
+      when.textContent = (spoken ? 'Said ' : '') + new Date(at).toLocaleTimeString(currentLanguage(), { hour: 'numeric', minute: '2-digit' });
+      p.append(when);
     }
     if (name && author !== this.lastFrom) {
       const by = document.createElement('b');
@@ -469,12 +552,18 @@ export class Call {
       p.prepend(by);
     }
     this.lastFrom = author;
+    if (id) {
+      this.words.set(id, { text, mine: who === 'mine', node: words, done: false });
+      this.interpret(id);
+    }
     $('chat-log').append(p);
     $('chat-scroll').scrollTop = $('chat-scroll').scrollHeight;
     if (!this.chatOpen && who !== 'mine' && !spoken) {
       if (who === 'theirs') $('unread').textContent = ++this.unread;
       $('unread').hidden = !this.unread;
+      $('chat-peek').translate = who === 'notice';
       $('chat-peek').textContent = text;
+      this.peekId = id;
       $('chat-peek').hidden = false;
       clearTimeout(this.peekTimer);
       this.peekTimer = setTimeout(() => ($('chat-peek').hidden = true), 6000);
@@ -494,13 +583,14 @@ const maxButton = `<button type="button" class="max-btn" aria-label="Full screen
 const VIEW = `
   <div class="call-main">
     <div class="call-top">
-      <div><strong id="brand"></strong><span id="call-status" role="status"></span></div>
+      <div><strong id="brand" translate="no"></strong><span id="call-status" role="status"></span></div>
       <button type="button" id="btn-cc" aria-pressed="false">Captions</button>
       <span id="call-time"></span>
     </div>
     <p id="sharing" hidden>You are sharing your screen <button type="button" id="stop-sharing">Stop sharing</button></p>
     <div id="esc-bar" hidden><span id="esc-text" role="status"></span><button type="button" id="esc-more">Details</button><button type="button" id="esc-go">Hand over</button></div>
     <div id="line-bar" hidden><span id="line-text" role="status"></span><button type="button" id="line-hold">Hold for me</button></div>
+    <div id="lang-bar" hidden><span id="lang-text" role="status"></span><button type="button" id="lang-go">Translate</button></div>
     <div id="stage">
       <div class="tile" id="tile-screen" hidden>
         <div class="pan"><video id="remote-screen" autoplay playsinline muted></video></div>${maxButton}
@@ -517,7 +607,7 @@ const VIEW = `
     </div>
     <audio id="remote-audio" autoplay></audio>
     <div class="float">
-      <div id="captions"><p id="cap-them" hidden><b></b><span></span></p><p id="cap-me" hidden><b></b><span></span></p></div>
+      <div id="captions" translate="no"><p id="cap-them" hidden><b></b><span></span></p><p id="cap-me" hidden><b></b><span></span></p></div>
       <button type="button" id="btn-unmute" hidden>${icon('sound')} Tap to hear them</button>
       <p id="chat-peek" hidden></p>
       <p id="mic-hint">Your microphone is off. Tap Unmute to talk.</p>
@@ -532,10 +622,10 @@ const VIEW = `
     </div>
   </div>
   <aside class="panel" aria-label="Chat">
-    <div class="panel-top"><h2>Chat</h2><button type="button" id="chat-close" aria-label="Close chat">${icon('close')}</button></div>
+    <div class="panel-top"><h2>Chat</h2><select data-language class="lang" aria-label="Language"></select><button type="button" id="chat-close" aria-label="Close chat">${icon('close')}</button></div>
     <div id="panel-extra"></div>
     <div id="chat-scroll">
-      <p id="chat-empty">Only you and <span id="chat-empty-name"></span> can see these messages. They are deleted when the session ends. Never send card numbers or passwords.</p>
+      <p id="chat-empty"></p>
       <div id="chat-log" aria-live="polite"></div>
     </div>
     <form id="chat-form">

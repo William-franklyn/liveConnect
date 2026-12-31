@@ -16,10 +16,16 @@
 <body>
 <div id="page" class="staff">
   <main id="signin" class="center" hidden>
+    <select data-language class="lang" aria-label="Language"></select>
     <img src="/logo.svg" alt="" width="48" height="48">
     <h1 id="signin-title">Staff sign in</h1>
     <p id="signin-text" role="status">Enter the admin PIN.</p>
     <form id="signin-form"><input id="pin" type="password" inputmode="numeric" maxlength="4" autocomplete="off" aria-label="Admin PIN"><button class="primary wide">Continue</button></form>
+    <form id="setup" hidden>
+      <select id="company-language" class="lang" translate="no" aria-label="Company language"></select>
+      <label class="tick"><input type="checkbox" id="company-guests"><span>Customers from many countries: open their page in the language of their own phone.</span></label>
+      <button class="primary wide">Use this language</button>
+    </form>
     <form id="new-form" hidden>
       <input id="new-name" maxlength="30" autocomplete="off" placeholder="Type your name" aria-label="Your name">
       <div id="new-more" hidden>
@@ -29,11 +35,12 @@
     </form>
     <div id="who" hidden></div>
     <p id="staff-terms" class="fine">Calls can have live captions: speech is turned into text by Google or Microsoft and deleted when the session ends. By signing in you agree to that.</p>
+    <button id="to-setup" class="wide" hidden>Company language</button>
     <a id="to-activity" class="button wide" href="/activity" hidden>See all activity</a>
     <ol id="install" hidden>
       <li>Tap the Share button. On newer iPhones, tap the three dots first.</li>
-      <li>Choose <b>Add to Home Screen</b>, then <b>Add</b>.</li>
-      <li>Open <b>liveConnect</b> from your home screen.</li>
+      <li>Choose Add to Home Screen, then Add.</li>
+      <li>Open liveConnect from your home screen.</li>
     </ol>
     <form id="code-form" hidden>
       <input id="code" inputmode="numeric" maxlength="8" autocomplete="one-time-code" placeholder="000000" aria-label="Six digit code">
@@ -42,10 +49,11 @@
   </main>
 
   <main id="join" class="center" hidden>
-    <p id="join-brand" class="fine"></p>
+    <select data-language class="lang" aria-label="Language"></select>
+    <p id="join-brand" translate="no" class="fine"></p>
     <h1 id="join-title"></h1>
     <p id="join-text"></p>
-    <blockquote id="join-note" hidden></blockquote>
+    <blockquote id="join-note" translate="no" hidden></blockquote>
     <form id="join-form" hidden>
       <label id="join-name-label">Your first name<input id="join-name" maxlength="30" autocomplete="given-name"></label>
       <button class="primary wide">Join</button>
@@ -56,8 +64,8 @@
 
   <div id="board" hidden>
     <header class="bar">
-      <img src="/logo.svg" alt="" width="30" height="30"><strong id="org"></strong>
-      <button id="switch" class="chip" title="Switch person"><b id="me-initials" aria-hidden="true"></b><span><span id="me"></span><small id="me-role"></small></span></button>
+      <img src="/logo.svg" alt="" width="30" height="30"><strong id="org" translate="no"></strong><select data-language class="lang" aria-label="Language"></select>
+      <button id="switch" class="chip" title="Switch person"><b id="me-initials" aria-hidden="true"></b><span><span id="me" translate="no"></span><small id="me-role"></small></span></button>
     </header>
     <p id="link-lost" class="strip" hidden>Connection lost. You will not receive requests until it is back.</p>
 
@@ -117,7 +125,7 @@
 
 <section id="call" hidden></section>
 <div id="request" hidden>
-  <strong id="request-what"></strong><p id="request-text"></p><p id="request-ref"></p><p id="request-trail"></p><p id="request-handover"></p>
+  <strong id="request-what"></strong><p id="request-text" translate="no"></p><p id="request-ref"></p><p id="request-trail"></p><p id="request-handover"></p>
 </div>
 <dialog id="esc-dialog">
   <form id="esc-form" method="dialog">
@@ -131,7 +139,7 @@
   </form>
   <form id="esc-status" method="dialog" hidden>
     <h2 id="esc-title"></h2>
-    <p id="esc-sent-note"></p>
+    <p id="esc-sent-note" translate="no"></p>
     <ul id="esc-list"></ul>
     <button type="button" id="esc-cancel">Stop asking</button>
     <button class="primary">Back to the call</button>

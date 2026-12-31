@@ -2,6 +2,12 @@
 // shows alerts, opens the app when one is tapped, and explains it when the app
 // cannot reach liveConnect. It keeps no copies of pages, so updates show at once.
 
+importScripts('/phrase.js');
+// The phrase book of the language this person chose, left here by i18n.js.
+async function inMyLanguage() {
+  try { return makePhrases(await (await caches.match('/words')).json()); } catch { return (text) => text; }
+}
+
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
 
@@ -15,8 +21,9 @@ self.addEventListener('push', (e) => {
     // Same tag = it replaces the earlier alert instead of piling up, and
     // "renotify" makes a ring sound again. News for the others stays quiet where
     // the phone allows that.
-    await self.registration.showNotification(msg.title, {
-      body: msg.body, tag: msg.tag, data: msg, icon: '/icon-192.png',
+    const t = await inMyLanguage();
+    await self.registration.showNotification(t(msg.title), {
+      body: t(msg.body), tag: msg.tag, data: msg, icon: '/icon-192.png',
       ...(msg.quiet ? { silent: true } : { renotify: true, requireInteraction: true, vibrate: [400, 150, 400, 150, 400] }),
     });
   })());

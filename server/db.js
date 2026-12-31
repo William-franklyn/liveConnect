@@ -9,6 +9,7 @@ import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
 const SCHEMA = `
+CREATE TABLE IF NOT EXISTS companies (org_id TEXT PRIMARY KEY, language TEXT NOT NULL, guests TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS staff (
   org_id     TEXT NOT NULL,
   id         TEXT NOT NULL,
@@ -37,6 +38,7 @@ CREATE TABLE IF NOT EXISTS requests (
   held_by       TEXT,                         -- whose line this customer is in
   held_at       INTEGER,
   agreed_terms  TEXT,                         -- which version of the terms the customer agreed to
+  language      TEXT,                         -- what the customer speaks and reads
   ip            TEXT,                         -- internet address, forgotten after 90 days
   device        TEXT,                         -- fingerprint of a random cookie, same 90 days
   resolved      INTEGER,                      -- 1 yes, 0 no, NULL not recorded
@@ -137,7 +139,7 @@ export function openDb(file) {
 // Older databases miss the newest columns.
 function addColumns(db) {
   const have = new Set(db.prepare("SELECT name FROM pragma_table_info('requests')").all().map((c) => c.name));
-  for (const [name, type] of [['held_by', 'TEXT'], ['held_at', 'INTEGER'], ['agreed_terms', 'TEXT'], ['ip', 'TEXT'], ['device', 'TEXT']]) {
+  for (const [name, type] of [['held_by', 'TEXT'], ['held_at', 'INTEGER'], ['agreed_terms', 'TEXT'], ['ip', 'TEXT'], ['device', 'TEXT'], ['language', 'TEXT']]) {
     if (!have.has(name)) db.exec(`ALTER TABLE requests ADD COLUMN ${name} ${type}`);
   }
 }

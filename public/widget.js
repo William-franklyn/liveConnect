@@ -4,12 +4,8 @@
 // It adds a "Talk to a human" button that shows whether a person is there now.
 (() => {
   const base = new URL(document.currentScript.src).origin;
-  const LABEL = {
-    now: ['#fff', 'A person is available now'],
-    backup: ['#fff', 'On-call staff are available'],
-    phone: ['#fff', 'We can alert someone for you'],
-    busy: ['#9a9a9a', 'Our team is helping others'],
-    none: ['#666', 'Nobody is available right now'],
+  const DOT = {
+    now: '#fff', backup: '#fff', phone: '#fff', busy: '#9a9a9a', none: '#666',
   };
 
   const link = document.createElement('a');
@@ -35,11 +31,15 @@
   async function refresh() {
     let known = null;
     try {
-      known = LABEL[(await (await fetch(`${base}/api/availability`)).json()).status];
+      known = await (await fetch(`${base}/api/availability`)).json(); // the words come in the company's language
     } catch {}
     // If we can't find out, we say nothing. We never guess that someone is there.
     status.style.display = known ? 'flex' : 'none';
-    if (known) [dot.style.background, text.textContent] = known;
+    if (known) {
+      dot.style.background = DOT[known.status];
+      title.textContent = known.title;
+      text.textContent = known.text;
+    }
   }
   refresh();
   setInterval(refresh, 15000);

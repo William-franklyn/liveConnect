@@ -1,4 +1,6 @@
 // staff.js : the dashboard for front desk and backup staff.
+import { currentLanguage, ready, setLanguage, t } from '/i18n.js';
+import { COMPLETE, LANGUAGES, fillLanguages } from '/languages.js';
 import { Call, connect, initials, readJson } from '/call.js';
 
 const $ = (id) => document.getElementById(id);
@@ -43,16 +45,41 @@ $('signin-form').onsubmit = async (e) => {
   e.preventDefault();
   pin = $('pin').value.trim();
   try {
-    const { steps } = await admin();
+    const { steps, company } = await admin();
     $('new-step').replaceChildren(...steps.map((name, i) => Object.assign(el('option', name), { value: i })));
-    $('signin-title').textContent = 'Who are you today?';
-    $('signin-text').textContent = '';
     $('signin-form').hidden = true;
-    $('who').hidden = $('new-form').hidden = $('to-activity').hidden = false;
+    $('company-guests').checked = company.guests === 'auto';
+    company.language ? showTeam() : showSetup(); // the very first time: which language is this company?
   } catch (err) {
     $('pin').value = '';
     problem(err);
   }
+};
+
+function showTeam() {
+  $('signin-title').textContent = 'Who are you today?';
+  $('signin-text').textContent = '';
+  $('setup').hidden = true;
+  $('who').hidden = $('new-form').hidden = $('to-activity').hidden = $('to-setup').hidden = false;
+}
+// The language of the company. Everything speaks it from then on: these pages,
+// the customer page, phone alerts, emails and the button on the website.
+function showSetup() {
+  $('signin-title').textContent = 'Which language does your company work in?';
+  $('signin-text').textContent = 'Everything will be in this language, for your team and your customers.';
+  $('who').hidden = $('new-form').hidden = $('to-activity').hidden = $('to-setup').hidden = true;
+  $('setup').hidden = false;
+  fillLanguages($('company-language'), COMPLETE.includes(currentLanguage()) ? currentLanguage() : 'en', LANGUAGES.filter((l) => COMPLETE.includes(l.code)));
+}
+$('to-setup').onclick = showSetup;
+$('company-language').onchange = () => setLanguage($('company-language').value, false); // see it before you save it
+$('setup').onsubmit = async (e) => {
+  e.preventDefault();
+  try {
+    await admin({ company: { language: $('company-language').value, guests: $('company-guests').checked ? 'auto' : 'company' } });
+    setLanguage($('company-language').value, false);
+    showTeam();
+  } catch (err) { problem(err); }
 };
 
 // Typing narrows the list below. A name that is not there yet can be added.
@@ -71,7 +98,7 @@ function drawTeam() {
     if (s.added) {
       const x = el('button', 'Remove', 'remove');
       x.setAttribute('aria-label', `Remove ${s.name}`);
-      x.onclick = () => { if (confirm(`Remove ${s.name} from the list?`)) admin({ remove: s.id }).catch(problem); };
+      x.onclick = () => { if (confirm(t(`Remove ${s.name} from the list?`))) admin({ remove: s.id }).catch(problem); };
       row.append(x);
     }
     return row;
@@ -87,7 +114,7 @@ $('new-form').onsubmit = async (e) => {
 };
 $('pin').oninput = () => { if ($('pin').value.length === 4) $('signin-form').requestSubmit(); };
 $('switch').onclick = () => {
-  if (isApp && !confirm('Disconnect this phone? It will stop receiving alerts.')) return;
+  if (isApp && !confirm(t('Disconnect this phone? It will stop receiving alerts.'))) return;
   if (isApp) { link.send({ type: 'phone_remove' }); localStorage.removeItem('phone'); }
   sessionStorage.removeItem('login');
   setTimeout(() => location.reload(), 150); // let the message above leave first
@@ -181,13 +208,14 @@ function update(s) {
   $('page').hidden = !!session;
   if (session) {
     $('request-what').textContent = session.category;
-    $('request-text').textContent = session.description || 'No description given.';
+    drawDescription(session.description);
     $('request-ref').textContent = session.bookingRef ? `Reference ${session.bookingRef}. Not verified, so check it before sharing private details.` : 'No reference given. Identity not verified.';
-    $('request-trail').textContent = trailText(session.trail);
+    drawTrail($('request-trail'), session.trail);
     $('request-handover').textContent = me.byLink && session.handover ? `Note from ${session.handover.from}: ${session.handover.note}` : '';
     call.setPeer(brand, session.customer, session.customerOnline);
     if (sessionId && sessionId !== session.id) call.stop();
     call.start(s.iceServers);
+    call.setLanguages(s.languages);
     call.setCaptions(s.captions);
     sessionId = session.id;
     drawEscalation();
@@ -203,7 +231,27 @@ function update(s) {
 // "Front desk: no answer. Concierge: busy." Fair to the team: a busy person and
 // an empty chair are not the same thing.
 const WHY = { no_answer: 'no answer', busy: 'busy', declined: 'declined', offline: 'not available' };
-const trailText = (trail) => trail.map((t) => `${t.name}: ${WHY[t.missed]}.`).join(' ');
+// What the customer wrote, translated for me when that works here.
+let described = null;
+function drawDescription(text) {
+  if (described === text) return;
+  described = text;
+  $('request-text').translate = !text;
+  $('request-text').textContent = text || 'No description given.';
+}
+call.onInterpreter = async (toMine) => {
+  if (!described) return;
+  const text = described;
+  const mine = await toMine(text).catch(() => null);
+  if (mine && described === text) $('request-text').replaceChildren(mine, el('small', text));
+};
+// Separate pieces, so each one can be translated on its own.
+const drawTrail = (box, trail = []) => {
+  const words = trail.map((s) => `${s.name}: ${WHY[s.missed]}.`);
+  if (box.dataset.is === words.join()) return;
+  box.dataset.is = words.join();
+  box.replaceChildren(...words.flatMap((w) => [el('span', w), ' ']));
+};
 
 const waited = (ms) => {
   const secs = Math.round((ms + Date.now() - receivedAt) / 1000);
@@ -226,7 +274,7 @@ function drawCards(box, items, buttons) {
       }));
     }
     card.querySelector('.waited').textContent = `Waiting ${waited(o.waitedMs)}`;
-    card.querySelector('.trail').textContent = o.trail ? trailText(o.trail) : '';
+    drawTrail(card.querySelector('.trail'), o.trail);
     return card;
   }));
 }
@@ -244,7 +292,8 @@ function drawOffers() {
   const next = waiting[0];
   $('line-bar').hidden = !next && !line.length;
   $('line-hold').hidden = !next;
-  $('line-text').textContent = [next && `${waiting.length > 1 ? `${waiting.length} waiting. First` : 'Waiting'}: ${next.category}, ${waited(next.waitedMs)}`, line.length && `${line.length} in your line`].filter(Boolean).join('. ');
+  const parts = [next && `${waiting.length > 1 ? `${waiting.length} waiting. First` : 'Waiting'}: ${next.category}, ${waited(next.waitedMs)}`, line.length && `${line.length} in your line`].filter(Boolean);
+  $('line-text').replaceChildren(...parts.flatMap((p, i) => [i ? '. ' : '', el('span', p)]));
 }
 $('line-hold').onclick = () => { if (state.waiting[0]) link.send({ type: 'hold', id: state.waiting[0].id }); };
 setInterval(() => { if (state && (state.offers.length || state.line.length || state.waiting.length)) drawOffers(); }, 1000);
@@ -275,7 +324,7 @@ function alertStaff(category) {
   ding();
   // Only the category: notifications can show on a locked screen.
   try {
-    if (document.hidden && Notification.permission === 'granted') new Notification('Someone needs help', { body: category, tag: 'request' });
+    if (document.hidden && Notification.permission === 'granted') new Notification(t('Someone needs help'), { body: t(category), tag: 'request' });
   } catch {} // some phones do not allow this
 }
 
@@ -285,7 +334,7 @@ $('toggle-status').onclick = () => {
   // Switching on without alerts makes little sense on a phone, so this one tap
   // does both. Phones only show the permission question right after a tap.
   if (isApp && state.me.status !== 'available' && $('alerts').dataset.on !== 'true') turnOnAlerts();
-  if (state.me.status === 'available' && state.line.length && !confirm('Your line will go back to everyone. Go away?')) return;
+  if (state.me.status === 'available' && state.line.length && !confirm(t('Your line will go back to everyone. Go away?'))) return;
   link.send({ type: 'status', status: state.me.status === 'available' ? 'away' : 'available' });
 };
 $('toggle-opt-in').onclick = () => link.send({ type: 'opt_in', yes: !state.me.optedIn });
@@ -348,13 +397,13 @@ function drawInvites(invites) {
   $('esc-list').replaceChildren(...invites.map((i) => {
     const li = el('li');
     const who = el('div');
-    who.append(el('strong', i.name), el('span', [i.label, HOW[i.delivery]].filter(Boolean).join(': ')));
+    who.append(el('strong', i.name), ...[i.label, HOW[i.delivery]].filter(Boolean).map((x) => el('span', x)));
     li.append(who);
     if (i.link) {
       const copy = el('button', 'Copy link');
       copy.type = 'button';
       copy.onclick = async () => {
-        try { await navigator.clipboard.writeText(i.link); copy.textContent = 'Copied'; } catch { prompt('Copy this link', i.link); }
+        try { await navigator.clipboard.writeText(i.link); copy.textContent = 'Copied'; } catch { prompt(t('Copy this link'), i.link); }
       };
       li.append(copy);
     }
@@ -427,7 +476,8 @@ function showJoin(m, login) {
   $('join-chat').hidden = m.state !== 'ready' || !m.chat.length;
   if (m.state === 'ready') $('join-chat').replaceChildren(el('h2', 'The chat so far'), ...m.chat.map((c) => {
     const p = el('p', c.text);
-    p.prepend(el('b', c.name || 'Customer'));
+    p.translate = false;
+    p.prepend(el('b', c.name || t('Customer')));
     return p;
   }));
   if (!live) sessionStorage.removeItem('login');
@@ -559,6 +609,7 @@ document.addEventListener('visibilitychange', () => {
 });
 
 if (isApp) navigator.serviceWorker?.register('/sw.js').catch(() => {});
+await ready;
 const saved = isApp ? (localStorage.getItem('phone') ? { staffKey: localStorage.getItem('phone') } : null) : JSON.parse(sessionStorage.getItem('login') || 'null');
 if (saved) signIn(saved);
 else if (isApp) startApp();

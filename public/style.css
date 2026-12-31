@@ -427,3 +427,34 @@ dialog form { display: grid; gap: 10px; margin-top: 20px; }
 #block-yes { color: var(--stop); border-color: var(--stop); }
 #blocks button { flex: none; align-self: center; min-height: 40px; }
 @media (max-width: 899px) { .guest #terms { gap: 14px; padding-block: 22px; } .guest #terms .logo { width: 44px; height: 44px; } .guest #terms ul { gap: 9px; } }
+
+/* ---------- language ---------- */
+select.lang { flex: none; width: auto; max-width: 140px; min-height: 40px; padding: 0 10px; border: 1px solid var(--line); border-radius: 12px; background: #fff; color: #000; font: 500 15px/1 inherit; font-family: inherit; text-overflow: ellipsis; }
+.guest .bar .lang { margin-left: auto; text-shadow: none; }
+.guest .bar #city + .lang { margin-left: 0; }
+.staff .bar strong + .lang { margin-left: auto; }
+.staff .bar .lang + .chip, .bar .lang + .bar-link { margin-left: 0; }
+#signin > .lang, #join > .lang { position: absolute; top: 16px; right: 16px; }
+#setup { display: grid; gap: 14px; }
+#setup .lang { width: 100%; max-width: none; min-height: 52px; font-size: 17px; }
+.tick { display: flex; align-items: flex-start; gap: 10px; text-align: left; font-size: 15px; font-weight: 400; }
+.tick input { flex: none; width: 20px; height: 20px; margin: 1px 0 0; }
+.panel-top .lang { margin-left: auto; min-height: 36px; max-width: 120px; font-size: 14px; }
+#lang-bar { flex: none; display: flex; align-items: center; gap: 10px; margin-bottom: 10px; padding: 7px 7px 7px 16px; min-height: 52px; border-radius: 14px; background: #fff; color: #000; font-size: 15px; font-weight: 600; }
+#lang-bar span { flex: 1; min-width: 0; }
+#lang-bar button { flex: none; min-height: 38px; padding: 0 14px; font-size: 14px; background: #000; border-color: #000; color: #fff; }
+#chat-log small { display: block; margin-top: 3px; opacity: .65; font-size: 13px; }
+#esc-list span + span::before { content: ": "; }
+#signin:has(#setup:not([hidden])) > .lang { display: none; }
+/* Most languages need more room than English. */
+html:not([lang="en"]) .offer > div { flex-basis: 100%; }
+@media (max-width: 899px) {
+  .guest .bar { gap: 9px; }
+  .guest .bar .lang { max-width: 112px; }
+  html:not([lang="en"]) .guest #terms { gap: 11px; padding-block: 18px; }
+  html:not([lang="en"]) .guest #terms .logo { display: none; }
+  html:not([lang="en"]) .guest #terms ul { gap: 7px; }
+  html:not([lang="en"]) .guest #terms li { font-size: 14.5px; line-height: 1.35; }
+  html:not([lang="en"]) .guest #terms .fine { font-size: 13px; line-height: 1.35; }
+}
+#request-text small { display: block; margin-top: 3px; opacity: .65; font-size: 13px; }

@@ -5,7 +5,7 @@
 
 import crypto from 'node:crypto';
 import { WebSocketServer, WebSocket } from 'ws';
-import { helperId } from './desk.js';
+import { cleanLanguage, helperId } from './desk.js';
 import { BY_LINK, hash } from './db.js';
 import { cleanSubscription } from './push.js';
 import { RateLimit, maskCards, pinOk } from './safety.js';
@@ -99,12 +99,12 @@ export class Hub {
     map.get(id)?.close(REPLACED, 'Opened somewhere else');
     map.set(id, ws);
     const chatLimit = new RateLimit(10, 5000);
-    const captionLimit = new RateLimit(60, 5000);
+    const captionLimit = new RateLimit(80, 5000);
     ws.on('message', (raw) => {
       const msg = parse(raw);
       if (!msg || map.get(id) !== ws) return;
       if (msg.type === 'chat' && !chatLimit.allow('x')) return send(ws, { type: 'notice', text: 'Too many messages. Wait a few seconds.' });
-      if (msg.type === 'caption' && !captionLimit.allow('x')) return;
+      if (['caption', 'translation'].includes(msg.type) && !captionLimit.allow('x')) return;
       handle(msg);
     });
     ws.on('close', () => {
@@ -249,7 +249,7 @@ export class Hub {
     for (const l of asked.links) {
       const link = `${this.linkBase()}/join#invite=${l.token}`;
       this.links.set(l.tokenHash, link);
-      const invite = { brand: org.name, from: this.desk.staff(staffId).name, category: org.categories[asked.req.category] || asked.req.category, note: asked.note, link, minutes: Math.round((org.escalation.seconds || 300) / 60) };
+      const invite = { brand: org.name, from: this.desk.staff(staffId).name, category: org.categories[asked.req.category] || asked.req.category, note: asked.note, link, language: org.language, minutes: Math.round((org.escalation.seconds || 300) / 60) };
       if (l.channel === 'link') continue;
       if (l.channel === 'email' && !this.notify.hasEmail) { this.desk.delivered(l.tokenHash, 'copy'); continue; }
       (l.channel === 'slack' ? this.notify.slack(invite) : this.notify.email(l.email, invite))
@@ -261,7 +261,7 @@ export class Hub {
 
   // The chat as one person should see it. Staff see their own side on the right.
   chatFor(requestId, staffId) {
-    return (this.history.get(requestId) || []).map((h) => ({ text: h.text, at: h.at, spoken: !!h.spoken, mine: staffId ? !!h.by : !h.by, name: h.by && h.by !== staffId ? h.name : null }));
+    return (this.history.get(requestId) || []).map((h) => ({ id: h.id, translation: (staffId ? !!h.by : !h.by) ? null : h.translation || null, text: h.text, at: h.at, spoken: !!h.spoken, mine: staffId ? !!h.by : !h.by, name: h.by && h.by !== staffId ? h.name : null }));
   }
 
   // ---------------- live captions ----------------
@@ -275,7 +275,7 @@ export class Hub {
   }
   captionView(req, ws) {
     const { on, offByCustomer, writer } = this.captionState(req);
-    return { on, offByCustomer, possible: !!writer, write: on && writer === ws, language: this.desk.org.captionLanguage || 'en-US' };
+    return { on, offByCustomer, possible: !!writer, write: on && writer === ws };
   }
   caption(msg, from, to, req, staffId) {
     const { on, writer } = this.captionState(req);
@@ -283,18 +283,52 @@ export class Hub {
     const text = maskCards(String(msg.text || '').trim()).slice(0, 600);
     if (!text) return;
     const byStaff = (msg.who === 'me') === !!staffId;
-    if (msg.final) this.remember(req.id, { by: byStaff ? req.assigned_to : null, name: byStaff ? this.desk.staff(req.assigned_to).name : null, text, spoken: true });
-    const out = { type: 'caption', text, final: !!msg.final };
+    const id = !msg.final ? null : this.remember(req.id, { by: byStaff ? req.assigned_to : null, name: byStaff ? this.desk.staff(req.assigned_to).name : null, text, spoken: true });
+    const out = { type: 'caption', id, text, final: !!msg.final };
     send(from, { ...out, mine: msg.who === 'me' });
     send(to, { ...out, mine: msg.who === 'them' });
   }
   remember(requestId, item) {
-    this.history.set(requestId, [...(this.history.get(requestId) || []), { ...item, at: Date.now() }].slice(-600));
+    const id = (this.lastId = (this.lastId || 0) + 1);
+    this.history.set(requestId, [...(this.history.get(requestId) || []), { ...item, id, at: Date.now() }].slice(-600));
+    return id;
+  }
+
+  // ---------------- translation ----------------
+  // Again one computer works for both, staff first. The words stay in the call.
+  languageView(req, ws) {
+    const staffWs = this.staff.get(req.assigned_to), customerWs = this.customers.get(req.id);
+    const staff = staffWs?.language || this.desk.org.language || 'en';
+    const customer = req.language || this.desk.org.language || 'en';
+    const worker = staffWs?.canTranslate ? staffWs : customerWs?.canTranslate ? customerWs : null;
+    const [mine, theirs] = ws === staffWs ? [staff, customer] : [customer, staff];
+    const needed = staff.split('-')[0] !== customer.split('-')[0];
+    return { mine, theirs, needed, possible: !!worker, work: needed && worker === ws };
+  }
+  translation(msg, from, to, req, staffId) {
+    if (!this.languageView(req, from).work) return;
+    const item = (this.history.get(req.id) || []).find((h) => h.id === msg.id);
+    const text = maskCards(String(msg.text || '').trim()).slice(0, 2000);
+    if (!item || item.translation || !text) return;
+    item.translation = text;
+    // Only the person who needs it gets it.
+    send(!!item.by === !!staffId ? to : from, { type: 'translation', id: item.id, text });
   }
 
   pass(msg, from, to, req, staffId) {
     if (msg.type === 'caption') return this.caption(msg, from, to, req, staffId);
-    if (msg.type === 'caption_able') { from.canCaption = msg.able === true; return this.push(); }
+    if (msg.type === 'translation') return this.translation(msg, from, to, req, staffId);
+    if (msg.type === 'language') {
+      if (!cleanLanguage(msg.code)) return;
+      if (staffId) from.language = msg.code;
+      else this.desk.setLanguage(req.id, msg.code);
+      return this.push();
+    }
+    if (msg.type === 'able') {
+      if ('caption' in msg) from.canCaption = msg.caption === true;
+      if ('translate' in msg) from.canTranslate = msg.translate === true;
+      return this.push();
+    }
     if (msg.type === 'captions') {
       // Each side has its own switch, so staff cannot undo a customer's "off".
       this.captions.set(req.id, { ...this.captions.get(req.id), [staffId ? 'staff' : 'customer']: msg.on !== true });
@@ -304,9 +338,9 @@ export class Hub {
       const text = maskCards(String(msg.text || '').trim()).slice(0, 1000);
       if (!text) return;
       if (to?.readyState !== WebSocket.OPEN) return send(from, { type: 'notice', text: 'Not sent: the other person is reconnecting.' });
-      this.remember(req.id, { by: staffId, name: staffId ? this.desk.staff(staffId).name : null, text });
-      send(to, { type: 'chat', text });
-      send(from, { type: 'chat', text, mine: true }); // echo = it really was sent
+      const id = this.remember(req.id, { by: staffId, name: staffId ? this.desk.staff(staffId).name : null, text });
+      send(to, { type: 'chat', id, text });
+      send(from, { type: 'chat', id, text, mine: true }); // echo = it really was sent
     } else if (msg.type === 'ready') send(to, { type: 'peer_ready' });
     else if (msg.type === 'signal') send(to, { type: 'signal', data: msg.data });
     else if (msg.type === 'media') send(to, { type: 'media', mic: !!msg.mic, cam: !!msg.cam, screen: !!msg.screen });
@@ -329,6 +363,7 @@ export class Hub {
         helperOnline: inSession(r) && this.staff.has(r.assigned_to),
         iceServers: inSession(r) ? this.iceServers : [],
         captions: inSession(r) ? this.captionView(r, ws) : null,
+        languages: inSession(r) ? this.languageView(r, ws) : null,
       });
     }
     for (const [id, ws] of this.staff) {
@@ -358,6 +393,7 @@ export class Hub {
         } : null,
         iceServers: mine ? this.iceServers : [],
         captions: mine ? this.captionView(mine, ws) : null,
+        languages: mine ? this.languageView(mine, ws) : null,
         helpers: mine && me.step !== BY_LINK ? {
           people: (this.desk.org.escalation?.people || []).map((p) => ({ name: p.name, label: p.label || '', email: !!p.email && !!this.notify.hasEmail })),
           slack: !!this.desk.org.escalation && !!this.notify.hasSlack,
