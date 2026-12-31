@@ -385,7 +385,7 @@ const chatLines = (chat) => chat.map((c) => {
 // Keeps existing cards, so a button never disappears under someone's finger.
 function drawCards(box, items, buttons) {
   const cards = new Map([...box.querySelectorAll('.offer')].map((c) => [c.dataset.id, c]));
-  box.replaceChildren(...items.map((o) => {
+  const list = items.map((o) => {
     let card = cards.get(o.id);
     if (!card) {
       card = el('div', '', 'offer');
@@ -409,7 +409,9 @@ function drawCards(box, items, buttons) {
     }
     if (o.topic) drawReadable(card.querySelector('.readable'), o.chat);
     return card;
-  }));
+  });
+  // Putting a card back in place would throw away where someone was reading.
+  if (list.length !== box.children.length || list.some((c, n) => c !== box.children[n])) box.replaceChildren(...list);
 }
 function drawOffers() {
   if (!state) return;
