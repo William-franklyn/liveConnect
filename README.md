@@ -79,7 +79,7 @@ sequenceDiagram
 | Works in the browser, on any phone | Phone rings until someone accepts, even with the app closed | Silent Activity page |
 | Chat, voice, video, screen sharing from a computer | Accept, Decline or Hold for me | Alert when nobody answers in 40 seconds |
 | Sees who is being asked and their place in line | Escalate to a specialist with a private note | Rings answered and missed, per person |
-| Live captions of the call, with an off switch | Installs on the home screen, no app store | Own chain, names, topics and times |
+| Live captions of the call, with an off switch | Installs on the home screen, no app store | Own chain, names, topics and times. Block abusive callers |
 
 ## Try it
 
@@ -156,6 +156,7 @@ Made with plain JavaScript, Node.js, WebSockets, WebRTC, Web Push and SQLite. No
 - Staff see only the topic and the waiting time until they accept.
 - liveConnect never puts the customer's name in phone alerts, emails or Slack messages.
 - Anything that looks like a card number is hidden.
+- To stop abuse, the customer's internet address and a random cookie are saved for 90 days, then deleted automatically. The terms say so.
 - The database keeps the name, topic, description and order number the customer typed, plus the history of rings.
 
 ## Limits

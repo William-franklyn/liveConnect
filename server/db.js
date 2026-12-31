@@ -37,6 +37,8 @@ CREATE TABLE IF NOT EXISTS requests (
   held_by       TEXT,                         -- whose line this customer is in
   held_at       INTEGER,
   agreed_terms  TEXT,                         -- which version of the terms the customer agreed to
+  ip            TEXT,                         -- internet address, forgotten after 90 days
+  device        TEXT,                         -- fingerprint of a random cookie, same 90 days
   resolved      INTEGER,                      -- 1 yes, 0 no, NULL not recorded
   created_at    INTEGER NOT NULL,
   accepted_at   INTEGER,
@@ -56,6 +58,20 @@ CREATE TABLE IF NOT EXISTS offers (
   declined   INTEGER NOT NULL DEFAULT 0,
   offered_at INTEGER NOT NULL,
   PRIMARY KEY (request_id, staff_id)
+);
+
+-- People staff blocked. By device, because everyone on a hotel's Wi-Fi shares
+-- one internet address. "network" = also that whole address, for a short time.
+CREATE TABLE IF NOT EXISTS blocks (
+  id         TEXT PRIMARY KEY,
+  org_id     TEXT NOT NULL,
+  request_id TEXT NOT NULL,
+  staff_id   TEXT NOT NULL,
+  device     TEXT,
+  ip         TEXT,
+  network    INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL,
+  expires_at INTEGER NOT NULL
 );
 
 -- Phones that staff connected. "push" is where that phone receives alerts.
@@ -121,7 +137,7 @@ export function openDb(file) {
 // Older databases miss the newest columns.
 function addColumns(db) {
   const have = new Set(db.prepare("SELECT name FROM pragma_table_info('requests')").all().map((c) => c.name));
-  for (const [name, type] of [['held_by', 'TEXT'], ['held_at', 'INTEGER'], ['agreed_terms', 'TEXT']]) {
+  for (const [name, type] of [['held_by', 'TEXT'], ['held_at', 'INTEGER'], ['agreed_terms', 'TEXT'], ['ip', 'TEXT'], ['device', 'TEXT']]) {
     if (!have.has(name)) db.exec(`ALTER TABLE requests ADD COLUMN ${name} ${type}`);
   }
 }

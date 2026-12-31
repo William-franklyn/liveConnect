@@ -8,7 +8,7 @@ import https from 'node:https';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import QRCode from 'qrcode';
-import { openDb, syncStaff, checkOrg } from './db.js';
+import { openDb, syncStaff, checkOrg, newSecret } from './db.js';
 import { Desk } from './desk.js';
 import { Hub } from './hub.js';
 import { activity } from './activity.js';
@@ -19,7 +19,7 @@ const PUBLIC = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'pu
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.webp': 'image/webp', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
 // Change this date whenever the terms in public/help.html change. Every request
 // saves which version the customer agreed to.
-const TERMS = '2026-12-30';
+const TERMS = '2026-12-30b';
 
 const PAGES = { '/': 'index.html', '/help': 'help.html', '/admin': 'staff.html', '/staff': 'staff.html', '/join': 'staff.html', '/app': 'staff.html', '/activity': 'activity.html' };
 const HEADERS = {
@@ -78,7 +78,8 @@ export function createApp({ org, dbFile, newKeys = false, tls = null, iceServers
     if (req.method === 'POST' && pathname === '/api/activity') {
       const body = await readBody(req, 1024).then(JSON.parse).catch(() => null);
       if (!pinOk(req, body?.pin)) return json(res, 403, { error: !isLocal(req) ? 'This page only works on the laptop or its Wi-Fi.' : 'Wrong PIN.' });
-      return json(res, 200, activity(db, org, { days: body.days === 7 ? 7 : 1 }));
+      if (body.unblock) desk.unblock(body.unblock);
+      return json(res, 200, { ...activity(db, org, { days: body.days === 7 ? 7 : 1 }), blocks: desk.blocks() });
     }
     // A phone types the short code from the dashboard and gets its own key.
     if (req.method === 'POST' && pathname === '/api/phone') {
@@ -96,9 +97,16 @@ export function createApp({ org, dbFile, newKeys = false, tls = null, iceServers
       }
       // The page asks first, but the server must not take the page's word for it.
       if (body?.agreed !== TERMS) return json(res, 400, { error: 'Please agree to the terms first. Refresh the page to see them.' });
-      if (!newRequests.allow(clientIp(req))) return json(res, 429, { error: 'Too many requests from this connection. Please wait a few minutes.' });
+      const from = { ip: clientIp(req), device: /(?:^|;\s*)device=([\w-]{20,60})(?:;|$)/.exec(req.headers.cookie || '')?.[1] };
+      if (desk.isBlocked(from)) return json(res, 403, { error: `You cannot start a request here right now. Please contact ${org.name} another way.` });
+      if (!newRequests.allow(from.ip)) return json(res, 429, { error: 'Too many requests from this connection. Please wait a few minutes.' });
       try {
-        return json(res, 201, desk.create(body ?? {}));
+        // A random number that only says "the same browser as before". The page
+        // cannot read it. It is what a block is attached to.
+        from.device ??= newSecret();
+        const made = desk.create(body, Date.now(), from);
+        res.setHeader('set-cookie', `device=${from.device}; Path=/; Max-Age=${90 * 86400}; HttpOnly; SameSite=Lax${isLocal(req) && !req.socket.encrypted ? '' : '; Secure'}`);
+        return json(res, 201, made);
       } catch (err) {
         return json(res, 400, { error: err.message });
       }

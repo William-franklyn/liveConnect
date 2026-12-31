@@ -142,6 +142,11 @@
   <h2>Did you solve it?</h2>
   <p>This closes the session for both of you.</p>
   <form method="dialog"><button id="end-yes" class="primary">Yes, resolved</button><button id="end-no">No, not resolved</button><button>Keep talking</button></form>
+  <form method="dialog" id="block-form">
+    <p>Is this person abusive or a fraud? They will not be told that you blocked them.</p>
+    <label><input type="checkbox" id="block-network"><span>Also block their whole internet connection for 1 hour. This can lock out other guests on the same Wi-Fi.</span></label>
+    <button id="block-yes">End and block this device</button>
+  </form>
 </dialog>
 <script src="/backdrop.js" type="module"></script>
 <script src="/staff.js" type="module"></script>

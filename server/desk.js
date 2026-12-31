@@ -19,6 +19,7 @@ import { hash, newSecret, BY_LINK } from './db.js';
 import { maskCards } from './safety.js';
 
 export const helperId = (escalationId) => `esc-${escalationId}`;
+const DAY = 24 * 60 * 60_000;
 const clip = (v, max) => maskCards(String(v ?? '').replace(/\s+/g, ' ').trim()).slice(0, max);
 
 export class Desk {
@@ -175,21 +176,23 @@ export class Desk {
   }
 
   // ---------------- customer actions ----------------
-  create({ name, category, description, bookingRef, agreed } = {}, now = Date.now()) {
+  create({ name, category, description, bookingRef, agreed } = {}, now = Date.now(), { ip = null, device = null } = {}) {
     if (!Object.hasOwn(this.org.categories, category)) throw new Error('Please choose what you need help with.');
     const id = crypto.randomUUID();
     const token = newSecret(); // proves "I am the person who made this request"
     this.db.prepare(`INSERT INTO requests
-      (id, org_id, token_hash, customer_name, category, description, booking_ref, state, step, step_deadline, created_at, agreed_terms)
-      VALUES (?, ?, ?, ?, ?, ?, ?, 'routing', 0, ?, ?, ?)`)
+      (id, org_id, token_hash, customer_name, category, description, booking_ref, state, step, step_deadline, created_at, agreed_terms, ip, device)
+      VALUES (?, ?, ?, ?, ?, ?, ?, 'routing', 0, ?, ?, ?, ?, ?)`)
       .run(id, this.org.id, hash(token), clip(name, 40) || 'Customer', category, clip(description, 500), clip(bookingRef, 40),
-        this.deadline(0, now), now, agreed ? clip(agreed, 20) : null);
+        this.deadline(0, now), now, agreed ? clip(agreed, 20) : null, ip, device && hash(device));
     this.log('request.created', { requestId: id, detail: category, now });
     this.route(now);
     return { id, token };
   }
 
   retry(id, now = Date.now()) {
+    const { ip, device } = this.request(id) || {};
+    if (this.isBlocked({ ip, deviceHash: device }, now)) return false;
     const ok = this.db.prepare("UPDATE requests SET state = 'routing', step = 0, step_deadline = ?, ended_at = NULL WHERE id = ? AND org_id = ? AND state = 'unavailable'")
       .run(this.deadline(0, now), id, this.org.id).changes === 1;
     if (!ok) return false;
@@ -228,6 +231,37 @@ export class Desk {
     this.log('request.declined', { requestId: id, staffId, now });
     this.route(now);
     return true;
+  }
+
+  // ---------------- blocking ----------------
+  isBlocked({ ip = null, device = null, deviceHash = device && hash(device) }, now = Date.now()) {
+    return !!this.db.prepare('SELECT 1 FROM blocks WHERE org_id = ? AND expires_at > ? AND (device = ? OR (network = 1 AND ip = ?))').get(this.org.id, now, deviceHash, ip);
+  }
+  // Only the customer this person is talking to. Ends the session too.
+  block(staffId, { network = false } = {}, now = Date.now()) {
+    const req = this.assignment(staffId);
+    if (!req) return false;
+    const add = (byNetwork, ms) => this.db.prepare('INSERT INTO blocks (id, org_id, request_id, staff_id, device, ip, network, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      .run(crypto.randomUUID(), this.org.id, req.id, staffId, byNetwork ? null : req.device, req.ip, byNetwork ? 1 : 0, now, now + ms);
+    add(false, 30 * DAY);
+    if (network) add(true, DAY / 24);
+    this.log('customer.blocked', { requestId: req.id, staffId, detail: network ? 'device and network' : 'device', now });
+    this.finish(req.id, { by: 'staff blocked them', resolved: false, now });
+    // Anything else the same device had waiting stops ringing as well.
+    if (req.device) for (const r of this.openRequests()) if (r.device === req.device && ['routing', 'held'].includes(r.state)) this.finish(r.id, { by: 'blocked', now });
+    return true;
+  }
+  blocks(now = Date.now()) {
+    return this.db.prepare('SELECT b.*, r.category FROM blocks b JOIN requests r ON r.id = b.request_id WHERE b.org_id = ? AND b.expires_at > ? ORDER BY b.created_at DESC').all(this.org.id, now)
+      .map((b) => ({ id: b.id, topic: this.org.categories[b.category] || b.category, by: this.staff(b.staff_id)?.name || 'Removed', ip: b.ip, network: !!b.network, at: b.created_at, until: b.expires_at }));
+  }
+  unblock(id) {
+    if (this.db.prepare('DELETE FROM blocks WHERE id = ? AND org_id = ?').run(String(id), this.org.id).changes) this.log('customer.unblocked', { detail: String(id) });
+  }
+  // The terms promise 90 days, so keep that promise without anyone remembering.
+  forgetAddresses(now = Date.now()) {
+    this.db.prepare('UPDATE requests SET ip = NULL, device = NULL WHERE created_at < ? AND (ip IS NOT NULL OR device IS NOT NULL)').run(now - 90 * DAY);
+    this.db.prepare('DELETE FROM blocks WHERE expires_at < ?').run(now);
   }
 
   // ---------------- a personal line ----------------

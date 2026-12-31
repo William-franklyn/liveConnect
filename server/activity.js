@@ -11,6 +11,7 @@ export function activity(db, org, { days = 1, now = Date.now() } = {}) {
   const slowMs = (org.slowSeconds || 40) * 1000;
   const names = new Map(db.prepare('SELECT id, name FROM staff WHERE org_id = ?').all(org.id).map((s) => [s.id, s.name]));
   const topics = new Map(db.prepare('SELECT id, category FROM requests WHERE org_id = ?').all(org.id).map((r) => [r.id, org.categories[r.category] || r.category]));
+  const ips = new Map(db.prepare('SELECT id, ip FROM requests WHERE org_id = ?').all(org.id).map((r) => [r.id, r.ip]));
   const events = db.prepare('SELECT * FROM events WHERE org_id = ? AND request_id IS NOT NULL AND at > ? ORDER BY n').all(org.id, now - (days + 1) * DAY);
 
   // One ring = from the moment a customer starts waiting until that wait is over.
@@ -20,7 +21,7 @@ export function activity(db, org, { days = 1, now = Date.now() } = {}) {
     let ring = open.get(e.request_id);
     if (STARTS.has(e.type)) {
       if (ring?.held) Object.assign(ring, { state: 'back', end: e.at });
-      ring = { id: e.n, topic: topics.get(e.request_id), at: e.at, state: 'waiting', end: null, by: null, again: e.type !== 'request.created', asked: new Map() };
+      ring = { id: e.n, topic: topics.get(e.request_id), ip: ips.get(e.request_id), at: e.at, state: 'waiting', end: null, by: null, again: e.type !== 'request.created', asked: new Map() };
       open.set(e.request_id, ring);
       rings.push(ring);
     } else if (!ring) continue;
@@ -50,7 +51,7 @@ export function activity(db, org, { days = 1, now = Date.now() } = {}) {
       people.set(id, p);
       return { name: p.name, result, seconds };
     });
-    return { id: r.id, topic: r.topic, at: r.at, state: r.state, again: r.again, seconds: Math.round((until - r.at) / 1000), slow: reacted - r.at >= slowMs, held: r.held ? { name: names.get(r.held.by) || 'Removed', seconds: Math.round((r.held.at - r.at) / 1000) } : null, by: r.by && (names.get(r.by) || 'Removed'), asked };
+    return { id: r.id, topic: r.topic, ip: r.ip, at: r.at, state: r.state, again: r.again, seconds: Math.round((until - r.at) / 1000), slow: reacted - r.at >= slowMs, held: r.held ? { name: names.get(r.held.by) || 'Removed', seconds: Math.round((r.held.at - r.at) / 1000) } : null, by: r.by && (names.get(r.by) || 'Removed'), asked };
   });
 
   const waits = list.filter((r) => r.state === 'answered').map((r) => r.seconds).sort((a, b) => a - b);

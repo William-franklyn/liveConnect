@@ -139,6 +139,16 @@ During a call, what both people say appears as text, with the right name, on scr
 - The language is English (US). Add `"captionLanguage": "sw-TZ"` at the top of the settings file for Swahili, or any other language code Chrome knows.
 - It is free, but the sound goes to Google or Microsoft to be turned into text.
 
+## Blocking someone
+
+In a call, press **End**, then **End and block this device**. That browser cannot start a request for 30 days, and anything else it had waiting stops. The person is not told.
+
+Everyone on a hotel's Wi-Fi shares one internet address, so blocking by address could lock out every guest. That is why it is a separate checkbox and lasts only 1 hour.
+
+The Activity page lists who is blocked, by whom and until when, with **Unblock**. It also shows the internet address of every request, for reporting serious abuse. Addresses are deleted after 90 days.
+
+A determined person can get around a device block with a private window or another phone. An address shows which connection was used, not who the person is.
+
 ## Activity: which rings were slow or missed
 
 `http://localhost:8080/activity` is for the owner or manager. It never makes a sound. It shows who is waiting right now, how long every ring took, who answered, who it rang for without an answer, and totals per person. A ring that waits 40 seconds or more is marked in red. Change `slowSeconds` in the settings file to use another limit. Customer names and messages are not shown.

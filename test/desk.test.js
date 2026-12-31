@@ -257,7 +257,7 @@ async function start(t, opts = {}) {
     const { id, token } = await (await post(ask)).json();
     return Object.assign(await socket({ requestToken: token }), { id, token });
   };
-  return { app, base, socket, post, staff, customer };
+  return { app, base, socket, post, staff, customer, terms };
 }
 
 test('full journey: two accept together, one wins, private chat, end', async (t) => {
@@ -853,7 +853,7 @@ test('terms: no request without agreeing to the current version, and the version
   const { app, post } = await start(t);
   for (const agreed of [null, true, '2020-01-01']) assert.equal((await post({ ...ask, agreed })).status, 400);
   const { id } = await (await post(ask)).json();
-  assert.match(app.desk.request(id).agreed_terms, /^\d{4}-\d\d-\d\d$/);
+  assert.match(app.desk.request(id).agreed_terms, /^\d{4}-\d\d-\d\d/);
 });
 
 async function talking(t) {
@@ -908,4 +908,49 @@ test('captions: staff cannot undo a customer who switched them off', async (t) =
   c.tell({ type: 'captions', on: true });
   await wait(60);
   assert.equal(view(a).write, true);
+});
+
+// ---------------- blocking ----------------
+test('block: the device is refused, others on the same Wi-Fi are not, and it can be undone', async (t) => {
+  const { app, base, post, staff, socket, terms } = await start(t);
+  const send = (cookie, ip) => fetch(`http://${base}/api/requests`, { method: 'POST', headers: { cookie, ...(ip ? { 'x-forwarded-for': ip } : {}) }, body: JSON.stringify({ ...ask, agreed: terms }) });
+  const a = await staff('desk1');
+  const res = await send('', '9.9.9.9');
+  const cookie = res.headers.get('set-cookie');
+  assert.match(cookie, /HttpOnly; SameSite=Lax; Secure/);
+  const device = cookie.split(';')[0];
+  const { id, token } = await res.json();
+  assert.equal(app.desk.request(id).ip, '9.9.9.9');
+  assert.ok(!JSON.stringify(app.desk.request(id)).includes(device.split('=')[1]), 'only a fingerprint is stored');
+  const second = await (await send(device, '9.9.9.9')).json();
+  const c = await socket({ requestToken: token });
+  a.tell({ type: 'accept', id });
+  await a.until((m) => m.session);
+  a.tell({ type: 'block' });
+  await c.until((m) => m.state === 'completed');
+  assert.ok(!/block/i.test(JSON.stringify(c.got)), 'they are not told');
+  assert.equal(app.desk.request(second.id).state, 'cancelled', 'their other request stops ringing');
+  assert.equal((await send(device, '7.7.7.7')).status, 403, 'also from another network');
+  assert.equal((await send('', '9.9.9.9')).status, 201, 'another guest on the same Wi-Fi');
+  const act = async (extra) => (await fetch(`http://${base}/api/activity`, { method: 'POST', body: JSON.stringify({ pin: '0000', ...extra }) })).json();
+  const { blocks } = await act();
+  assert.deepEqual([blocks.length, blocks[0].by, blocks[0].ip], [1, 'Front Desk 1', '9.9.9.9']);
+  assert.equal((await act({ unblock: blocks[0].id })).blocks.length, 0);
+  assert.equal((await send(device, '7.7.7.7')).status, 201);
+  assert.ok(post);
+});
+
+test('block: a whole connection for one hour, only someone you are talking to, and addresses are forgotten', () => {
+  const { desk } = rules();
+  const t = Date.now();
+  assert.equal(desk.block('desk1'), false, 'no call, nobody to block');
+  const { id } = desk.create(ask, t, { ip: '1.1.1.1', device: 'phone-a' });
+  desk.accept(id, 'desk1', t);
+  desk.block('desk1', { network: true }, t);
+  assert.equal(desk.isBlocked({ ip: '1.1.1.1', device: 'phone-b' }, t + 1000), true);
+  assert.equal(desk.isBlocked({ ip: '1.1.1.1', device: 'phone-b' }, t + 3_601_000), false);
+  assert.equal(desk.isBlocked({ ip: '2.2.2.2', device: 'phone-a' }, t + 3_601_000), true);
+  assert.equal(desk.isBlocked({ ip: '2.2.2.2' }, t), false, 'no cookie and no address match is not a block');
+  desk.forgetAddresses(t + 91 * 86_400_000);
+  assert.deepEqual([desk.request(id).ip, desk.request(id).device], [null, null]);
 });

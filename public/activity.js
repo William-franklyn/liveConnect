@@ -5,6 +5,7 @@ import { readJson } from '/call.js';
 const $ = (id) => document.getElementById(id);
 let pin = sessionStorage.getItem('pin') || '';
 let days = 1;
+let drawnBlocks = '';
 
 function el(tag, text = '', cls = '') {
   const n = document.createElement(tag);
@@ -16,8 +17,8 @@ const time = (s) => (s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${s % 60} s`
 const names = (list) => list.map((a) => `${a.name} (${time(a.seconds).replaceAll(' ', '\u00a0')})`).join(', ');
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
-async function load() {
-  const res = await fetch('/api/activity', { method: 'POST', body: JSON.stringify({ pin, days }) });
+async function load(extra) {
+  const res = await fetch('/api/activity', { method: 'POST', body: JSON.stringify({ pin, days, ...extra }) });
   const body = await readJson(res);
   if (!res.ok) throw Object.assign(new Error(body.error), { denied: res.status === 403 });
   sessionStorage.setItem('pin', pin);
@@ -27,7 +28,7 @@ async function load() {
   draw(body);
 }
 
-function draw({ totals, rings, people, slowSeconds }) {
+function draw({ totals, rings, people, slowSeconds, blocks }) {
   const waiting = rings.filter((r) => r.state === 'waiting');
   const late = waiting.filter((r) => r.slow);
   const held = rings.filter((r) => r.state === 'held');
@@ -62,11 +63,28 @@ function draw({ totals, rings, people, slowSeconds }) {
     if (silent.length) main.append(el('span', `Rang without an answer: ${names(silent)}`));
     if (no.length) main.append(el('span', `Declined: ${names(no)}`));
     if (!r.asked.length && !r.held) main.append(el('span', 'Nobody was available to ring'));
+    if (r.ip) main.append(el('span', `Address ${r.ip}`));
     const side = el('div');
     side.append(el('b', time(r.seconds)), el('span', new Date(r.at).toLocaleString([], { ...(days > 1 ? { weekday: 'short' } : {}), hour: 'numeric', minute: '2-digit' })));
     li.append(main, side);
     return li;
   }) : [el('li', 'No rings yet in this period.', 'none')]));
+
+  $('blocked').hidden = !blocks.length;
+  const now = JSON.stringify(blocks);
+  if (now !== drawnBlocks) { // rebuilt only on a change, so Unblock does not move under a finger
+    drawnBlocks = now;
+    const day = (t) => new Date(t).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+    $('blocks').replaceChildren(...blocks.map((b) => {
+      const li = el('li');
+      const main = el('div');
+      main.append(el('strong', b.network ? 'A whole internet connection' : 'One device'), el('span', `${b.topic}. Blocked by ${b.by}, ${day(b.at)}`), el('span', `Address ${b.ip || 'unknown'}. Until ${day(b.until)}`));
+      const undo = el('button', 'Unblock');
+      undo.onclick = () => load({ unblock: b.id }).catch(() => ($('lost').hidden = false));
+      li.append(main, undo);
+      return li;
+    }));
+  }
 
   $('team').hidden = !people.length;
   $('people').replaceChildren(...people.map((p) => {

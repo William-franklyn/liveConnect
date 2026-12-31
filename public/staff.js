@@ -291,7 +291,12 @@ $('toggle-status').onclick = () => {
 $('toggle-opt-in').onclick = () => link.send({ type: 'opt_in', yes: !state.me.optedIn });
 $('end-yes').onclick = () => link.send({ type: 'end', resolved: true });
 $('end-no').onclick = () => link.send({ type: 'end', resolved: false });
-$('btn-end').onclick = () => $('end-dialog').showModal();
+$('block-yes').onclick = () => link.send({ type: 'block', network: $('block-network').checked });
+$('btn-end').onclick = () => {
+  $('block-form').hidden = !!state.me.byLink;
+  $('block-network').checked = false;
+  $('end-dialog').showModal();
+};
 $('copy-link').onclick = async () => {
   try {
     await navigator.clipboard.writeText(customerUrl);

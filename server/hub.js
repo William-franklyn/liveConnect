@@ -47,6 +47,8 @@ export class Hub {
     desk.mayReturn = (now) => now - this.lastDrop < returnMs;
     desk.onChange = () => this.push();
     this.ticker = setInterval(() => this.tick(), tickMs);
+    desk.forgetAddresses();
+    this.cleaner = setInterval(() => desk.forgetAddresses(), 60 * 60_000);
     this.pinger = setInterval(() => this.ping(), 10_000);
   }
 
@@ -153,7 +155,10 @@ export class Hub {
     const req = this.desk.assignment(id);
     if (!req) return;
     if (msg.type === 'end') this.desk.finish(req.id, { by: 'staff', resolved: msg.resolved === true });
-    else if (msg.type === 'escalate') this.escalate(id, msg);
+    else if (msg.type === 'block') {
+      if (this.desk.staff(id).step === BY_LINK) return;
+      if (this.desk.block(id, { network: msg.network === true })) send(this.staff.get(id), { type: 'toast', text: 'Blocked. You can undo this on the Activity page.' });
+    } else if (msg.type === 'escalate') this.escalate(id, msg);
     else if (msg.type === 'escalate_cancel') { if (this.desk.closeEscalation(req.id)) this.push(); }
     else if (msg.type === 'hand_over') {
       const esc = this.desk.escalation(req.id);
@@ -439,6 +444,7 @@ export class Hub {
 
   close() {
     this.closed = true;
+    clearInterval(this.cleaner);
     clearInterval(this.ticker);
     clearInterval(this.pinger);
     this.customers.clear();
