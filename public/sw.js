@@ -6,10 +6,20 @@ self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
 
 self.addEventListener('push', (e) => {
-  const { title = 'liveConnect', body = '', tag = 'request' } = e.data?.json() ?? {};
-  // Same tag = the repeat replaces the first alert instead of piling up, and
-  // "renotify" makes it sound again.
-  e.waitUntil(self.registration.showNotification(title, { body, tag, renotify: true, requireInteraction: true, icon: '/icon-192.png', vibrate: [400, 150, 400, 150, 400] }));
+  let msg = { title: 'liveConnect', body: '', tag: 'request', at: Date.now(), ...e.data?.json() };
+  e.waitUntil((async () => {
+    // Alerts can arrive in the wrong order. A late ring must not cover the newer
+    // news that a colleague picked it up, so keep whichever was sent last.
+    const [shown] = await self.registration.getNotifications({ tag: msg.tag });
+    if (shown?.data?.at > msg.at) msg = shown.data;
+    // Same tag = it replaces the earlier alert instead of piling up, and
+    // "renotify" makes a ring sound again. News for the others stays quiet where
+    // the phone allows that.
+    await self.registration.showNotification(msg.title, {
+      body: msg.body, tag: msg.tag, data: msg, icon: '/icon-192.png',
+      ...(msg.quiet ? { silent: true } : { renotify: true, requireInteraction: true, vibrate: [400, 150, 400, 150, 400] }),
+    });
+  })());
 });
 
 self.addEventListener('notificationclick', (e) => {

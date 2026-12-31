@@ -165,6 +165,10 @@ export class Desk {
       now: i === req.step && here,
     }));
   }
+  // Who else was asked and is still thinking about it, once someone took it.
+  othersAsked(id, staffId) {
+    return this.db.prepare('SELECT staff_id FROM offers WHERE request_id = ? AND declined = 0 AND staff_id != ?').all(id, staffId).map((r) => r.staff_id);
+  }
   // Requests to show on one person's dashboard.
   offersFor(staffId) {
     return this.openRequests().filter((r) => r.state === 'routing' && this.eligible(r).some((s) => s.id === staffId));

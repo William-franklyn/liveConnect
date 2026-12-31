@@ -115,7 +115,7 @@ Staff can put liveConnect on their phone's home screen. Their phone then rings w
 4. Type the six digit code and turn on the availability switch. The same tap asks to allow alerts. If alerts are off, a red reminder stays at the top of the app.
 5. Press **Send me a test** and lock the phone.
 
-The phone rings every 4 seconds until someone accepts. It also stops when you decline or switch off, when the customer leaves, or when the last step runs out of time. An open dashboard keeps sounding too.
+The phone rings every 4 seconds until someone accepts. It also stops when you decline or switch off, when the customer leaves, or when the last step runs out of time. An open dashboard keeps sounding too. When someone accepts or holds the request, everyone else who was asked sees who picked it up, and the ringing alert on their phone changes to that.
 
 **A free alert cannot ring through silent mode.** Only an app from the App Store or a real phone call can.
 

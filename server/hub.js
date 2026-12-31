@@ -134,11 +134,15 @@ export class Hub {
     if (msg.type === 'decline') return this.desk.decline(String(msg.id), id);
     if (msg.type === 'unhold') return this.desk.unhold(String(msg.id), id);
     if (msg.type === 'hold') {
-      if (!this.desk.hold(String(msg.id), id)) send(this.staff.get(id), { type: 'notice', text: 'That request was already taken or closed.' });
+      if (this.desk.hold(String(msg.id), id)) this.tellOthers(String(msg.id), id);
+      else send(this.staff.get(id), { type: 'notice', text: 'That request was already taken or closed.' });
       return;
     }
     if (msg.type === 'accept') {
-      if (!this.desk.accept(String(msg.id), id)) send(this.staff.get(id), { type: 'notice', text: 'That request was already taken or closed.' });
+      // Starting someone from my own line is no news: the others already know.
+      const wasMine = this.desk.request(String(msg.id))?.state === 'held';
+      if (this.desk.accept(String(msg.id), id)) { if (!wasMine) this.tellOthers(String(msg.id), id); }
+      else send(this.staff.get(id), { type: 'notice', text: 'That request was already taken or closed.' });
       return;
     }
     // Everything below only works on the request the DATABASE says is theirs.
@@ -187,6 +191,19 @@ export class Hub {
     const result = await this.pusher.send(JSON.parse(push), message, options);
     if (result === 'gone' && this.wss && !this.closed && this.desk.phone(phone.key_hash)?.push === push) this.desk.setPush(phone.key_hash, null);
   }
+  // Someone took it: tell the others who, so nobody keeps looking for a phone or
+  // wonders. On phones it takes the place of the ringing alert.
+  tellOthers(requestId, winnerId) {
+    const r = this.desk.request(requestId);
+    const topic = this.desk.org.categories[r.category] || r.category;
+    const title = `${this.desk.staff(winnerId).name} picked it up`;
+    for (const id of this.desk.othersAsked(requestId, winnerId)) {
+      if (!this.desk.assignment(id)) send(this.staff.get(id), { type: 'toast', text: `${title}: ${topic}` });
+      if (!this.rung.has(`${requestId}:${id}`)) continue; // their phone never rang for this
+      for (const phone of this.desk.ringable(id)) this.sendTo(phone, { title, body: `${topic}. Nothing to do.`, tag: requestId, at: Date.now(), quiet: true }, { seconds: 300, topic: requestId.replace(/-/g, '') });
+    }
+  }
+
   // Ring everyone who may answer, again and again, until someone accepts. It also
   // stops when they decline or switch off, and when the customer leaves or the
   // last step runs out of time.
@@ -200,7 +217,7 @@ export class Hub {
         still.add(key);
         if (now - (this.rung.get(key) || 0) < this.ringMs) continue;
         this.rung.set(key, now);
-        for (const phone of this.desk.ringable(s.id)) this.sendTo(phone, { title: 'Someone needs help', body: `${this.desk.org.categories[r.category] || r.category}. Tap to answer.`, tag: r.id }, { seconds: 10, topic: r.id.replace(/-/g, '') });
+        for (const phone of this.desk.ringable(s.id)) this.sendTo(phone, { title: 'Someone needs help', body: `${this.desk.org.categories[r.category] || r.category}. Tap to answer.`, tag: r.id, at: now }, { seconds: 10, topic: r.id.replace(/-/g, '') });
       }
     }
     // A quiet reminder for whoever is free but still has someone in their line.
@@ -209,7 +226,7 @@ export class Hub {
       still.add(key);
       if (this.desk.assignment(r.held_by) || now - (this.rung.get(key) || r.held_at) < this.remindMs) continue;
       this.rung.set(key, now);
-      for (const phone of this.desk.ringable(r.held_by)) this.sendTo(phone, { title: 'Someone is waiting in your line', body: `${this.desk.org.categories[r.category] || r.category}. Tap to start.`, tag: r.id }, { seconds: 60 });
+      for (const phone of this.desk.ringable(r.held_by)) this.sendTo(phone, { title: 'Someone is waiting in your line', body: `${this.desk.org.categories[r.category] || r.category}. Tap to start.`, tag: r.id, at: now }, { seconds: 60 });
     }
     for (const key of this.rung.keys()) if (!still.has(key)) this.rung.delete(key);
   }

@@ -812,3 +812,37 @@ test('an older database gets the new columns and keeps its requests', () => {
   assert.equal(again.prepare('SELECT held_by FROM requests').get().held_by, null);
   again.close();
 });
+
+test('picked up: the others who were rung learn who took it, once', async (t) => {
+  const { staff, phone, alerts, customer } = await withPhone(t);
+  const two = await staff('desk2');
+  const c = await customer();
+  await two.until((m) => m.offers?.length);
+  await wait(100);
+  assert.ok(alerts.length, 'the phone of desk1 rang');
+  two.tell({ type: 'hold', id: c.id });
+  await phone.until((m) => m.type === 'toast' && m.text === 'Front Desk 2 picked it up: A problem with my room');
+  const news = () => alerts.filter((a) => /picked it up/.test(a.title));
+  assert.equal(news().length, 1);
+  assert.equal(news()[0].tag, alerts[0].tag, 'takes the place of the ringing alert');
+  assert.ok(!JSON.stringify(alerts).includes('Asha'));
+  two.tell({ type: 'accept', id: c.id });
+  await two.until((m) => m.session);
+  await wait(80);
+  assert.equal(news().length, 1, 'starting from the line is not news');
+  assert.ok(!two.got.some((m) => m.type === 'toast'), 'the one who took it is not told');
+});
+
+test('picked up: someone who declined is left alone', async (t) => {
+  const { staff, phone, alerts, customer } = await withPhone(t);
+  const two = await staff('desk2');
+  const c = await customer();
+  await phone.until((m) => m.offers?.length);
+  phone.tell({ type: 'decline', id: c.id });
+  await two.until((m) => m.offers?.length);
+  await wait(50);
+  two.tell({ type: 'accept', id: c.id });
+  await two.until((m) => m.session);
+  await wait(80);
+  assert.ok(!alerts.some((a) => /picked/.test(a.title)) && !phone.got.some((m) => m.type === 'toast'));
+});
