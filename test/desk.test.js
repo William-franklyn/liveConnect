@@ -249,7 +249,8 @@ async function start(t, opts = {}) {
   const { terms } = await (await fetch(`http://${base}/api/config`)).json();
   const post = (body) => fetch(`http://${base}/api/requests`, { method: 'POST', body: JSON.stringify({ agreed: terms, ...body }) });
   const staff = async (id) => {
-    const ws = await socket({ staffKey: app.issuedKeys.find((k) => k.id === id).key });
+    const key = app.issuedKeys.find((k) => k.id === id)?.key;
+    const ws = await socket(key ? { staffKey: key } : { staffId: id, pin: '0000' });
     ws.tell({ type: 'status', status: 'available' });
     await ws.until((m) => m.me?.status === 'available');
     return ws;
@@ -418,7 +419,7 @@ async function inCall(t, opts = {}) {
   a.tell({ type: 'chat', text: 'Let me check' });
   await c.until((m) => m.text === 'Let me check');
   const token = (link) => link.split('#invite=')[1];
-  const ask = async (extra = {}) => { a.tell({ type: 'escalate', note: 'SECRET NOTE card 4242424242424242', to: [0, 1, 2], slack: true, ...extra }); return (await a.until((m) => m.session?.escalation?.invites.every((i) => i.delivery !== 'sending'))).session.escalation; };
+  const ask = async (extra = {}) => { a.tell({ type: 'escalate', note: 'SECRET NOTE card 4242424242424242', to: ['ask-muhammad hassan', 'ask-yusuf ali', 'ask-fatma omar'], slack: true, ...extra }); return (await a.until((m) => m.session?.escalation?.invites.every((i) => i.delivery !== 'sending'))).session.escalation; };
   return { ...s, a, c, mails, slacks, token, ask };
 }
 
@@ -491,7 +492,7 @@ test('escalation: leaving the waiting room lets someone else in, and hanging up 
 
 test('escalation: expires, can be cancelled, and refuses nonsense', async (t) => {
   const { app, socket, a, c, mails, token, ask } = await inCall(t, { org: { escalation: { ...helpers.escalation, seconds: 0.3 } } });
-  for (const bad of [{ note: '' }, { note: 'x', to: [] }, { note: 'x', to: [99] }, { note: 'x', to: 'all' }]) a.tell({ type: 'escalate', to: [0], ...bad });
+  for (const bad of [{ note: '' }, { note: 'x', to: [] }, { note: 'x', to: ['nobody'] }, { note: 'x', to: 'all' }]) a.tell({ type: 'escalate', to: ['ask-muhammad hassan'], ...bad });
   await a.until((v) => v.type === 'notice');
   await new Promise((r) => setTimeout(r, 50));
   assert.equal(app.desk.escalation(c.id), undefined);
@@ -1031,4 +1032,136 @@ test('photo: shown only while that person is free, first name only, gone when re
   await wait(40);
   assert.equal((await fetch(`http://${base}${me.photo}`)).status, 404);
   assert.equal((await seen()).photo, null);
+});
+
+// ---------------- picking colleagues in the system ----------------
+test('people: added once with a role, edited, removed, and only the listed ones survive a restart', async (t) => {
+  const { base, app } = await start(t, { org: helpers });
+  const admin = async (body) => (await fetch(`http://${base}/api/admin`, { method: 'POST', body: JSON.stringify({ pin: '0000', ...body }) })).json();
+  const { id, staff } = await admin({ add: { name: 'Eva', step: 999, role: 'Engineer', email: 'eva@example.test' } });
+  assert.deepEqual(staff.find((s) => s.id === id), { id, name: 'Eva', step: 'Only when a colleague asks', stepNumber: 999, role: 'Engineer', email: 'eva@example.test', added: true });
+  for (const email of ['a@b,c@d', 'x', 'a@b\nBcc: z@z']) assert.ok((await admin({ edit: { id, name: 'Eva', step: 999, email } })).error, email);
+  assert.equal((await admin({ edit: { id, name: 'Eva K', step: 0, role: 'Lead' } })).staff.find((s) => s.id === id).step, 'Main');
+  // Someone from the settings file keeps their name, but can get a role.
+  const desk1 = (await admin({ edit: { id: 'desk1', name: 'Hacked', step: 1, role: 'Night shift' } })).staff.find((s) => s.id === 'desk1');
+  assert.deepEqual([desk1.name, desk1.stepNumber, desk1.role], ['Front Desk 1', 0, 'Night shift']);
+  await admin({ remove: 'ask-yusuf ali' });
+  syncStaff(app.desk.db, app.desk.org); // what a restart does
+  const names = app.desk.team().map((s) => s.name);
+  assert.ok(names.includes('Eva K') && names.includes('Muhammad Hassan') && !names.includes('Yusuf Ali'));
+});
+
+test('people who are only asked never get customers and never make liveConnect look available', async (t) => {
+  const { app, staff, base } = await start(t, { org: helpers });
+  const m = await staff('ask-muhammad hassan');
+  app.desk.setStatus('ask-muhammad hassan', 'available');
+  await wait(30);
+  assert.equal(app.desk.availability(), 'none');
+  assert.equal((await fetch(`http://${base}/api/availability`).then((r) => r.json())).status, 'none');
+  const { id } = app.desk.create({ category: 'other' });
+  await wait(30);
+  assert.ok(!m.got.some((x) => x.offers?.length));
+  assert.equal(app.desk.accept(id, 'ask-muhammad hassan'), false);
+});
+
+test('escalate rings the picked people; the first one in gets the call and the others stop', async (t) => {
+  const { app, a, c, ask, staff, mails } = await inCall(t);
+  const ids = ['ask-muhammad hassan', 'ask-yusuf ali', 'ask-fatma omar'];
+  const [m, y, f] = await Promise.all(ids.map((id) => staff(id)));
+  for (const id of ids) app.desk.setStatus(id, 'available');
+  await wait(30);
+  assert.deepEqual(a.got.findLast((x) => x.helpers).helpers.people.slice(0, 3).map((p) => p.now), ['rings', 'rings', 'rings']);
+  const esc = await ask({ slack: false });
+  assert.ok(esc.invites.every((i) => i.delivery === 'ringing' && i.link === null), 'nothing to copy');
+  assert.equal(mails.length, 0, 'whoever rings does not also get an email');
+  const seen = await m.until((x) => x.asks?.length);
+  assert.deepEqual([seen.asks[0].from, seen.asks[0].note.startsWith('SECRET NOTE card [card')], ['Front Desk 1', true]);
+  await f.until((x) => x.asks?.length);
+  f.tell({ type: 'ask_decline', id: seen.asks[0].id });
+  await a.until((x) => x.session?.escalation?.invites.some((i) => i.delivery === 'declined'));
+  // Two people press Join in the same moment.
+  m.tell({ type: 'ask_take', id: seen.asks[0].id });
+  y.tell({ type: 'ask_take', id: seen.asks[0].id });
+  await a.until((x) => x.session?.escalation?.helper);
+  await wait(50);
+  const last = (w) => w.got.findLast((x) => x.type === 'state');
+  assert.equal([m, y].filter((w) => last(w).helping).length, 1);
+  assert.ok([m, y, f].every((w) => last(w).asks.length === 0), 'nobody is still ringing');
+  const [win, lose] = last(m).helping ? [m, y] : [y, m];
+  assert.ok(lose.got.some((x) => /picked it up/.test(x.text)));
+  assert.equal(last(win).helping.chat.length, 2, 'they can read the chat so far');
+  assert.equal(last(win).session, null, 'but are not in the call yet');
+  a.tell({ type: 'hand_over' });
+  const mine = await win.until((x) => x.session);
+  assert.equal(mine.session.handover.from, 'Front Desk 1');
+  assert.equal((await win.until((x) => x.type === 'history')).items.length, 2);
+  await c.until((x) => x.helper === mine.me.name);
+  assert.equal(last(a).session, null);
+  win.tell({ type: 'end', resolved: true });
+  await c.until((x) => x.state === 'completed');
+  await wait(30);
+  assert.equal(last(win).session, null);
+});
+
+test('escalate is a queue: whoever was picked goes to the back', async (t) => {
+  const { app, a, staff } = await inCall(t);
+  const ids = ['ask-muhammad hassan', 'ask-yusuf ali', 'ask-fatma omar'];
+  await Promise.all(ids.map((id) => staff(id)));
+  for (const id of ids) app.desk.setStatus(id, 'available');
+  const order = () => app.desk.colleagues('desk1').filter((p) => p.now === 'rings').map((p) => p.name.split(' ')[0]);
+  const pick = (id, now) => { app.desk.escalate('desk1', { note: 'x', to: [id] }, now); app.desk.closeEscalation(app.desk.assignment('desk1').id); };
+  assert.deepEqual(order(), ['Muhammad', 'Yusuf', 'Fatma']);
+  pick(ids[0], Date.now());
+  assert.deepEqual(order(), ['Yusuf', 'Fatma', 'Muhammad']);
+  pick(ids[1], Date.now() + 5);
+  assert.deepEqual(order(), ['Fatma', 'Muhammad', 'Yusuf']);
+  assert.ok(a);
+});
+
+test('escalate: someone who is about to help cannot be given a customer, and can step back', async (t) => {
+  const { app, a, ask, staff } = await inCall(t);
+  const b = await staff('desk2');
+  app.desk.setStatus('desk2', 'available');
+  await wait(30);
+  await ask({ to: ['desk2'], slack: false });
+  const { asks } = await b.until((x) => x.asks?.length);
+  b.tell({ type: 'ask_take', id: asks[0].id });
+  await b.until((x) => x.helping);
+  const { id } = app.desk.create({ category: 'other' });
+  assert.equal(app.desk.accept(id, 'desk2'), false);
+  b.tell({ type: 'ask_leave' });
+  await b.until((x) => x.type === 'state' && !x.helping && x.asks?.length);
+  await a.until((x) => x.session?.escalation?.state === 'open');
+  a.tell({ type: 'escalate_cancel' });
+  await b.until((x) => x.type === 'state' && !x.asks.length);
+});
+
+test('escalate: phones of picked people ring like for a customer, and the losers are told it is taken', async (t) => {
+  const sent = [];
+  const pusher = { publicKey: 'test', send: async (sub, message) => { sent.push({ to: sub.endpoint.at(-1), ...message }); return 'sent'; } };
+  const { app, staff, customer } = await start(t, { pusher, org: helpers, timing: { ringMs: 40 } });
+  const a = await staff('desk1');
+  for (const [id, n] of [['ask-muhammad hassan', 1], ['ask-yusuf ali', 2]]) {
+    const key = app.desk.addPhone(id);
+    app.desk.setPush(hash(key), { endpoint: `https://web.push.apple.com/${n}`, keys: { p256dh: 'x'.repeat(20), auth: 'y'.repeat(20) } });
+    app.desk.setStatus(id, 'available'); // the app itself is closed on both phones
+  }
+  const c = await customer();
+  await a.until((m) => m.offers?.length);
+  a.tell({ type: 'accept', id: c.id });
+  await c.until((m) => m.state === 'accepted');
+  assert.equal(sent.length, 0, 'customers never ring them');
+  a.tell({ type: 'escalate', note: 'PRIVATE', to: ['ask-muhammad hassan', 'ask-yusuf ali'] });
+  await wait(150);
+  for (const n of ['1', '2']) assert.ok(sent.filter((m) => m.to === n && m.title === 'Front Desk 1 needs your help').length > 1, 'keeps ringing');
+  assert.ok(!JSON.stringify(sent).includes('PRIVATE'), 'the note never shows on a locked screen');
+  const m = await staff('ask-muhammad hassan');
+  const { asks } = await m.until((x) => x.asks?.length);
+  m.tell({ type: 'ask_take', id: asks[0].id });
+  await m.until((x) => x.helping);
+  await wait(30);
+  const rings = sent.filter((x) => x.title.includes('needs your help')).length;
+  await wait(120);
+  assert.equal(sent.filter((x) => x.title.includes('needs your help')).length, rings, 'silent for everyone');
+  assert.deepEqual(sent.filter((x) => x.quiet).map((x) => [x.to, x.title]), [['2', 'Muhammad Hassan picked it up']]);
 });

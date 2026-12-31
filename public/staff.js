@@ -30,12 +30,15 @@ if (fromLink) {
 
 let pin = '';
 let team = [];
+let companyChosen = false;
 async function admin(extra) {
   const res = await fetch('/api/admin', { method: 'POST', body: JSON.stringify({ pin, ...extra }) });
   const body = await readJson(res);
   if (!res.ok) throw new Error(body.error);
   team = body.staff;
+  companyChosen = !!body.company.language;
   drawTeam();
+  drawPeople();
   sessionStorage.setItem('pin', pin); // so the activity page does not ask again
   return body;
 }
@@ -45,8 +48,11 @@ $('signin-form').onsubmit = async (e) => {
   e.preventDefault();
   pin = $('pin').value.trim();
   try {
-    const { steps, company } = await admin();
-    $('new-step').replaceChildren(...steps.map((name, i) => Object.assign(el('option', name), { value: i })));
+    const { steps, company, email } = await admin();
+    const options = () => steps.map((name, i) => Object.assign(el('option', name), { value: i }));
+    $('new-step').replaceChildren(...options());
+    $('person-step').replaceChildren(Object.assign(el('option', 'Only when a colleague asks'), { value: ON_ASK }), ...options());
+    emailWorks = email;
     $('signin-form').hidden = true;
     $('company-guests').checked = company.guests === 'auto';
     company.language ? showTeam() : showSetup(); // the very first time: which language is this company?
@@ -56,18 +62,19 @@ $('signin-form').onsubmit = async (e) => {
   }
 };
 
+const MENU = ['who', 'new-form', 'to-activity', 'to-setup', 'to-people'];
 function showTeam() {
   $('signin-title').textContent = 'Who are you today?';
   $('signin-text').textContent = '';
-  $('setup').hidden = true;
-  $('who').hidden = $('new-form').hidden = $('to-activity').hidden = $('to-setup').hidden = false;
+  $('setup').hidden = $('people').hidden = true;
+  MENU.forEach((id) => ($(id).hidden = false));
 }
 // The language of the company. Everything speaks it from then on: these pages,
 // the customer page, phone alerts, emails and the button on the website.
 function showSetup() {
   $('signin-title').textContent = 'Which language does your company work in?';
   $('signin-text').textContent = 'Everything will be in this language, for your team and your customers.';
-  $('who').hidden = $('new-form').hidden = $('to-activity').hidden = $('to-setup').hidden = true;
+  MENU.forEach((id) => ($(id).hidden = true));
   $('setup').hidden = false;
   fillLanguages($('company-language'), COMPLETE.includes(currentLanguage()) ? currentLanguage() : 'en', LANGUAGES.filter((l) => COMPLETE.includes(l.code)));
 }
@@ -76,11 +83,73 @@ $('company-language').onchange = () => setLanguage($('company-language').value, 
 $('setup').onsubmit = async (e) => {
   e.preventDefault();
   try {
+    const first = !companyChosen;
     await admin({ company: { language: $('company-language').value, guests: $('company-guests').checked ? 'auto' : 'company' } });
     setLanguage($('company-language').value, false);
-    showTeam();
+    first ? showPeople() : showTeam(); // a new company continues with its people
   } catch (err) { problem(err); }
 };
+
+// Everyone in the company, once: name, role, and when their phone should ring.
+// This is the same list that appears after pressing Escalate in a call.
+const ON_ASK = 999;
+let emailWorks = false;
+let editing = null; // the person being changed, or null for a new one
+function showPeople() {
+  $('signin-title').textContent = 'Who works with you?';
+  $('signin-text').textContent = emailWorks ? 'Add everyone once. In a call you can pick any of them and their phone rings. Whoever cannot be rung gets an email.' : 'Add everyone once. In a call you can pick any of them and their phone rings.';
+  MENU.forEach((id) => ($(id).hidden = true));
+  $('setup').hidden = true;
+  $('people').hidden = false;
+  editPerson(null);
+}
+$('to-people').onclick = showPeople;
+$('people-done').onclick = showTeam;
+$('person-stop').onclick = () => editPerson(null);
+function editPerson(p) {
+  editing = p;
+  $('person-name').value = p?.name || '';
+  $('person-role').value = p?.role || '';
+  $('person-email').value = p?.email || '';
+  $('person-step').value = p ? p.stepNumber : ON_ASK;
+  $('person-name').disabled = $('person-step').disabled = !!p && !p.added; // these come from the settings file
+  $('person-save').textContent = p ? 'Save' : 'Add person';
+  $('person-stop').hidden = !p;
+  $(p ? 'person-role' : 'person-name').focus();
+}
+function drawPeople() {
+  $('people-list').replaceChildren(...team.map((s) => {
+    const row = el('div');
+    const b = el('button');
+    b.type = 'button';
+    const name = el('strong', s.name);
+    name.translate = false;
+    const words = el('span');
+    words.append(name, el('small', s.role || s.step));
+    b.append(el('b', initials(s.name)), words);
+    b.setAttribute('aria-label', `Change ${s.name}`);
+    b.onclick = () => editPerson(s);
+    row.append(b);
+    if (s.added) row.append(removeButton(s));
+    return row;
+  }));
+}
+$('people').onsubmit = async (e) => {
+  e.preventDefault();
+  const person = { name: $('person-name').value, role: $('person-role').value, email: $('person-email').value.trim(), step: Number($('person-step').value) };
+  try {
+    await admin(editing ? { edit: { ...person, id: editing.id } } : { add: person });
+    showPeople();
+    if (!editing) $('people-list').lastElementChild?.scrollIntoView({ block: 'nearest' });
+  } catch (err) { problem(err); }
+};
+function removeButton(s) {
+  const x = el('button', 'Remove', 'remove');
+  x.type = 'button';
+  x.setAttribute('aria-label', `Remove ${s.name}`);
+  x.onclick = () => { if (confirm(t(`Remove ${s.name} from the list?`))) admin({ remove: s.id }).catch(problem); };
+  return x;
+}
 
 // Typing narrows the list below. A name that is not there yet can be added.
 function drawTeam() {
@@ -92,15 +161,10 @@ function drawTeam() {
   $('who').replaceChildren(...found.map((s) => {
     const row = el('div');
     const b = el('button');
-    b.append(el('b', initials(s.name)), el('span', s.name), el('small', s.step));
+    b.append(el('b', initials(s.name)), el('span', s.name), el('small', s.role || s.step));
     b.onclick = () => signIn({ pin, staffId: s.id });
     row.append(b);
-    if (s.added) {
-      const x = el('button', 'Remove', 'remove');
-      x.setAttribute('aria-label', `Remove ${s.name}`);
-      x.onclick = () => { if (confirm(t(`Remove ${s.name} from the list?`))) admin({ remove: s.id }).catch(problem); };
-      row.append(x);
-    }
+    if (s.added) row.append(removeButton(s));
     return row;
   }));
 }
@@ -141,7 +205,7 @@ function signIn(login) {
       $('signin-text').textContent = code === 4001 ? 'Your dashboard was opened on another screen.' : 'That sign-in was not accepted.';
       $('signin-title').textContent = 'Staff sign in';
       $('signin-form').hidden = false;
-      $('who').hidden = $('new-form').hidden = $('to-activity').hidden = true;
+      MENU.forEach((id) => ($(id).hidden = true));
       sessionStorage.removeItem('login');
     },
     onMessage: (m) => {
@@ -176,11 +240,16 @@ async function loadInvite() {
 loadInvite();
 setInterval(loadInvite, 5000);
 
+let wasHelping = false;
 function update(s) {
   state = s;
   receivedAt = Date.now();
   const { me, session } = s;
   if (me.byLink && !session) return showJoin({ state: 'finished' });
+  // I said yes to a colleague: wait until they bring me into their call.
+  if (s.helping) { wasHelping = true; return showJoin({ state: 'ready', ...s.helping }); }
+  if (wasHelping && !session) toast('This is no longer needed');
+  wasHelping = false;
   $('join').hidden = $('signin').hidden = true;
   drawPhone();
   $('board').hidden = !!me.byLink;
@@ -191,19 +260,20 @@ function update(s) {
   $('me-role').textContent = me.step;
   $('presence').dataset.ready = ready;
   $('my-title').textContent = ready ? 'You are available' : on ? 'One more step' : 'You are away';
-  $('my-state').textContent = ready ? (me.isLast ? 'You are the last step. A request only reaches you when nobody before you took it.' : me.canRing ? 'New requests ring here and on your phone, even when the app is closed.' : isApp ? 'Alerts are off, so requests only ring while this app is open.' : 'New requests ring here.') : on ? 'Agree to be on call to receive requests.' : 'Switch on to receive requests.';
+  $('my-state').textContent = ready ? (me.onlyAsked ? 'You ring only when a colleague asks for your help.' : me.isLast ? 'You are the last step. A request only reaches you when nobody before you took it.' : me.canRing ? 'New requests ring here and on your phone, even when the app is closed.' : isApp ? 'Alerts are off, so requests only ring while this app is open.' : 'New requests ring here.') : on ? 'Agree to be on call to receive requests.' : 'Switch on to receive requests.';
   $('toggle-status').setAttribute('aria-checked', on);
   drawFace(me);
   $('opt-in').hidden = !me.mustAgree;
   $('toggle-opt-in').textContent = me.optedIn ? 'Stop being on call' : 'I agree, add me';
   $('toggle-opt-in').className = me.optedIn ? '' : 'primary';
   clearAlerts();
-  $('count').textContent = s.offers.length || '';
+  const ringing = [...s.asks, ...s.offers];
+  $('count').textContent = ringing.length || '';
   drawOffers();
-  const fresh = s.offers.filter((o) => !known.has(o.id));
-  known = new Set(s.offers.map((o) => o.id));
+  const fresh = ringing.filter((o) => !known.has(o.id));
+  known = new Set(ringing.map((o) => o.id));
   if (fresh.length) alertStaff(fresh[0].category);
-  document.title = s.offers.length ? `(${s.offers.length}) Someone needs help` : 'Staff dashboard';
+  document.title = ringing.length ? `(${ringing.length}) Someone needs help` : 'Staff dashboard';
 
   $('request').hidden = $('call').hidden = !session;
   $('page').hidden = !!session;
@@ -212,7 +282,7 @@ function update(s) {
     drawDescription(session.description);
     $('request-ref').textContent = session.bookingRef ? `Reference ${session.bookingRef}. Not verified, so check it before sharing private details.` : 'No reference given. Identity not verified.';
     drawTrail($('request-trail'), session.trail);
-    $('request-handover').textContent = me.byLink && session.handover ? `Note from ${session.handover.from}: ${session.handover.note}` : '';
+    $('request-handover').textContent = session.handover ? `Note from ${session.handover.from}: ${session.handover.note}` : '';
     call.setPeer(brand, session.customer, session.customerOnline);
     if (sessionId && sessionId !== session.id) call.stop();
     call.start(s.iceServers);
@@ -299,19 +369,27 @@ function drawCards(box, items, buttons) {
       info.append(el('strong', o.category), el('span', '', 'waited'), el('span', '', 'trail'));
       card.append(info, ...buttons.map(([text, type, cls]) => {
         const b = el('button', text, cls);
-        b.onclick = () => link.send({ type, id: o.id });
+        b.onclick = () => { audio ??= new AudioContext(); link.send({ type, id: o.id }); };
         return b;
       }));
     }
     card.querySelector('.waited').textContent = `Waiting ${waited(o.waitedMs)}`;
-    drawTrail(card.querySelector('.trail'), o.trail);
+    if (!o.topic) drawTrail(card.querySelector('.trail'), o.trail);
+    else if (!card.querySelector('.note')) { // a colleague's question: the topic, and their note as they wrote it
+      card.querySelector('.trail').textContent = o.topic;
+      const text = el('span', o.note, 'note');
+      text.translate = false;
+      card.firstChild.append(text);
+    }
     return card;
   }));
 }
 function drawOffers() {
   if (!state) return;
-  const { offers, line, waiting, me } = state;
-  if (offers.length) drawCards($('offers'), offers, [['Accept', 'accept', 'primary'], ['Hold for me', 'hold', ''], ['Decline', 'decline', '']]);
+  const { asks, offers, line, waiting, me } = state;
+  drawCards($('asks'), asks.map((a) => ({ ...a, category: `${a.from} needs your help`, topic: a.category })), [['Join', 'ask_take', 'primary'], ['Decline', 'ask_decline', '']]);
+  if (asks.length && !offers.length) $('offers').replaceChildren();
+  else if (offers.length) drawCards($('offers'), offers, [['Accept', 'accept', 'primary'], ['Hold for me', 'hold', ''], ['Decline', 'decline', '']]);
   else $('offers').replaceChildren(el('p', me.status === 'available' ? me.canRing ? 'No one is waiting. You can close the app. Your phone will alert you.' : 'No one is waiting. Keep this page open and you will hear a sound when someone needs help.' : 'Requests will not reach you while you are away.', 'empty'));
   // The people I promised to help, oldest first.
   $('line').hidden = !line.length;
@@ -326,9 +404,9 @@ function drawOffers() {
   $('line-text').replaceChildren(...parts.flatMap((p, i) => [i ? '. ' : '', el('span', p)]));
 }
 $('line-hold').onclick = () => { if (state.waiting[0]) link.send({ type: 'hold', id: state.waiting[0].id }); };
-setInterval(() => { if (state && (state.offers.length || state.line.length || state.waiting.length)) drawOffers(); }, 1000);
+setInterval(() => { if (state && (state.offers.length || state.asks.length || state.line.length || state.waiting.length)) drawOffers(); }, 1000);
 // Keep sounding until someone accepts, just like the phone does.
-setInterval(() => { if (state?.offers.length && !$('board').hidden) ding(); }, 3000);
+setInterval(() => { if ((state?.offers.length || state?.asks.length) && !$('board').hidden) ding(); }, 3000);
 
 function el(tag, text = '', cls = '') {
   const n = document.createElement(tag);
@@ -423,7 +501,7 @@ function drawInvites(invites) {
   const now = JSON.stringify(invites);
   if (now === drawn) return; // nothing changed, so do not rebuild a button under a finger
   drawn = now;
-  const HOW = { sending: 'Sending', sent: 'Sent', failed: 'Could not send. Copy the link instead', copy: 'Not emailed, copy the link' };
+  const HOW = { ringing: 'Ringing', declined: 'Declined', sending: 'Sending', sent: 'Sent', failed: 'Could not send. Copy the link instead', copy: 'Not available, copy the link' };
   $('esc-list').replaceChildren(...invites.map((i) => {
     const li = el('li');
     const who = el('div');
@@ -446,13 +524,15 @@ $('btn-escalate').onclick = () => {
     const { people, slack } = state.helpers;
     const row = (value, name, label) => {
       const l = el('label');
-      const box = Object.assign(el('input'), { type: 'checkbox', value, checked: true });
+      const box = Object.assign(el('input'), { type: 'checkbox', value });
       const text = el('span', name);
-      text.append(el('small', label));
+      const more = el('small');
+      more.append(...label.flatMap((x, i) => [i ? ', ' : '', el('span', x)]));
+      text.append(more);
       l.append(box, text);
       return l;
     };
-    $('esc-people').replaceChildren(...people.map((p, i) => row(i, p.name, p.label)), ...(slack ? [row('slack', 'Slack channel', 'Anyone there can join')] : []));
+    $('esc-people').replaceChildren(...people.map((p) => row(p.id, p.name, [p.label, p.now === 'rings' ? 'Can ring now' : p.now === 'busy' ? 'In a call' : p.email ? 'Away, gets an email' : 'Away'])), ...(slack ? [row('slack', 'Slack channel', ['Anyone there can join'])] : []));
     $('esc-note').value = '';
     $('esc-error').textContent = '';
     $('esc-form').hidden = false;
@@ -465,7 +545,7 @@ $('esc-send').onclick = () => {
   const picked = [...document.querySelectorAll('#esc-people input:checked')].map((b) => b.value);
   const note = $('esc-note').value.trim();
   $('esc-error').textContent = !note ? 'Write a short note, so they know what it is about.' : !picked.length ? 'Choose at least one person.' : '';
-  if (note && picked.length) link.send({ type: 'escalate', note, to: picked.filter((p) => p !== 'slack').map(Number), slack: picked.includes('slack') });
+  if (note && picked.length) link.send({ type: 'escalate', note, to: picked.filter((p) => p !== 'slack'), slack: picked.includes('slack') });
 };
 $('esc-cancel').onclick = () => link.send({ type: 'escalate_cancel' });
 $('esc-go').onclick = () => link.send({ type: 'hand_over' });
@@ -516,7 +596,7 @@ function showJoin(m, login) {
 // Joining always takes a press. Mail programs open links by themselves to scan
 // them, and that must not use up the invitation.
 $('join-form').onsubmit = (e) => { e.preventDefault(); audio ??= new AudioContext(); link.send({ type: 'join', name: $('join-name').value }); };
-$('join-leave').onclick = () => link.send({ type: 'leave' });
+$('join-leave').onclick = () => { if (state?.helping) wasHelping = false; link.send({ type: state?.helping ? 'ask_leave' : 'leave' }); };
 
 // ---------------- the staff app on a phone ----------------
 // On the dashboard: a QR code to open the app, and a short code to sign it in.

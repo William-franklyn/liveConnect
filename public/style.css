@@ -388,8 +388,10 @@ dialog form { display: grid; gap: 10px; margin-top: 20px; }
 
 /* ---------- live captions ---------- */
 .call-top > div { flex: 1; }
-#btn-cc { flex: none; min-height: 34px; padding: 0 12px; border-radius: 17px; font-size: 13px; background: #000000a6; border-color: #ffffff59; color: #fff; }
-#btn-cc[aria-pressed="true"] { background: #fff; border-color: #fff; color: #000; }
+#more { flex: none; position: relative; }
+#more summary { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; list-style: none; font-size: 24px; font-weight: 700; line-height: 1; cursor: pointer; }
+#more summary::-webkit-details-marker { display: none; }
+#btn-cc { position: absolute; z-index: 5; top: 48px; right: 0; width: max-content; max-width: 70vw; min-height: 48px; padding: 0 18px; background: #fff; border-color: #fff; color: #000; box-shadow: 0 6px 24px #0006; }
 #captions { display: grid; gap: 6px; justify-items: center; max-width: min(100%, 760px); padding: 0; background: none; box-shadow: none; pointer-events: none; }
 #captions p { max-width: 100%; margin: 0; padding: 8px 14px; border-radius: 12px; background: #000000d9; color: #fff; font-size: 17px; line-height: 1.4; overflow-wrap: anywhere; }
 #captions b { margin-right: 8px; font-weight: 650; color: #bdbdbd; }
@@ -478,3 +480,41 @@ html:not([lang="en"]) .offer > div { flex-basis: 100%; }
   .guest #terms ul { gap: 9px; }
   .guest #terms li { font-size: 15px; line-height: 1.4; }
 }
+
+/* ---------- people and roles ---------- */
+#people { display: grid; gap: 14px; text-align: left; }
+#people-list { display: grid; gap: 6px; max-height: min(34vh, 300px); overflow-y: auto; }
+#people-list > div { display: flex; align-items: center; gap: 6px; }
+#people-list > div > button:first-child { flex: 1; min-width: 0; justify-content: flex-start; gap: 12px; min-height: 54px; padding: 0 12px; }
+#people-list b { flex: none; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: var(--shallow); font-size: 13px; }
+#people-list button > span { min-width: 0; text-align: left; }
+#people-list strong, #people-list small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#people-list small { color: var(--slate); font-weight: 400; font-size: 14px; }
+#people-list .remove { flex: none; width: auto; padding: 0 10px; border-color: transparent; font-size: 14px; }
+#person { display: grid; gap: 10px; }
+#person label { font-weight: 600; }
+#person select { display: block; width: 100%; min-height: 48px; margin-top: 6px; padding: 0 14px; font: inherit; font-weight: 400; color: #000; background: #fff; border: 1px solid var(--slate); border-radius: 12px; }
+#person :disabled { opacity: .55; }
+#person .actions { display: flex; gap: 10px; }
+#person .actions button { flex: 1; }
+#asks { display: grid; gap: 10px; }
+#asks:not(:empty) { margin-bottom: 10px; }
+#asks .note { display: block; margin-top: 4px; color: #000; overflow-wrap: anywhere; }
+#esc-people span span { display: inline; }
+#esc-people small { text-align: right; }
+#signin:has(#people:not([hidden])) #staff-terms, #signin:has(#setup:not([hidden])) #staff-terms { display: none; }
+#person { grid-template-columns: 1fr 1fr; }
+#person label, #person .actions { grid-column: 1 / -1; }
+#person-email { grid-column: 1 / -1; }
+#who { max-height: max(150px, 100dvh - 590px); overflow-y: auto; }
+#who > div > button:first-child { min-height: 56px; }
+#signin:has(#people:not([hidden])) { gap: 12px; padding-block: 20px; }
+#signin:has(#people:not([hidden])) > img { display: none; }
+#people, #people-list { grid-template-columns: minmax(0, 1fr); }
+#people { gap: 10px; }
+#people-list { max-height: max(120px, min(300px, 100dvh - 600px)); }
+#person { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+#person input, #person select, #person button, #people-done { min-height: 46px; }
+#who { max-height: max(130px, 100dvh - 690px); }
+#asks:not(:empty) { margin-top: 10px; }
+@media (max-width: 899px) { #signin:has(#people:not([hidden])) h1 { margin-top: 30px; } }

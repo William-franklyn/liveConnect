@@ -26,6 +26,17 @@
       <label class="tick"><input type="checkbox" id="company-guests"><span>Customers from many countries: open their page in the language of their own phone.</span></label>
       <button class="primary wide">Use this language</button>
     </form>
+    <form id="people" hidden>
+      <div id="people-list"></div>
+      <div id="person">
+        <input id="person-name" maxlength="30" autocomplete="off" placeholder="Name" aria-label="Name">
+        <input id="person-role" maxlength="40" autocomplete="off" placeholder="Role, such as Engineer" aria-label="Role">
+        <input id="person-email" type="email" maxlength="120" autocomplete="off" placeholder="Email (optional)" aria-label="Email (optional)">
+        <label>When should they ring?<select id="person-step"></select></label>
+        <div class="actions"><button id="person-save">Add person</button><button type="button" id="person-stop" hidden>Cancel</button></div>
+      </div>
+      <button type="button" id="people-done" class="primary wide">Done</button>
+    </form>
     <form id="new-form" hidden>
       <input id="new-name" maxlength="30" autocomplete="off" placeholder="Type your name" aria-label="Your name">
       <div id="new-more" hidden>
@@ -35,6 +46,7 @@
     </form>
     <div id="who" hidden></div>
     <p id="staff-terms" class="fine">Calls can have live captions: speech is turned into text by Google or Microsoft and deleted when the session ends. By signing in you agree to that.</p>
+    <button id="to-people" class="wide" hidden>People and roles</button>
     <button id="to-setup" class="wide" hidden>Company language</button>
     <a id="to-activity" class="button wide" href="/activity" hidden>See all activity</a>
     <ol id="install" hidden>
@@ -83,6 +95,7 @@
           <button id="toggle-status" role="switch" aria-label="Available for requests"></button>
         </div>
         <h2>Waiting now <span id="count"></span></h2>
+        <div id="asks"></div>
         <div id="offers"></div>
         <div id="line" hidden>
           <h2>Your line <span id="line-count"></span></h2>
@@ -133,9 +146,9 @@
     <h2>Ask for help</h2>
     <p>The customer does not see this. You stay in the call until you hand over.</p>
     <label>What do you need help with?<textarea id="esc-note" maxlength="500" rows="3" placeholder="Cannot log in. Reset the password twice already."></textarea></label>
-    <fieldset><legend>Who should get it?</legend><div id="esc-people"></div></fieldset>
+    <fieldset><legend>Who should it ring for?</legend><div id="esc-people"></div></fieldset>
     <p id="esc-error" class="error" role="alert"></p>
-    <button type="button" id="esc-send" class="primary">Send to everyone selected</button>
+    <button type="button" id="esc-send" class="primary">Ring everyone selected</button>
     <button>Close</button>
   </form>
   <form id="esc-status" method="dialog" hidden>

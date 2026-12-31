@@ -15,11 +15,13 @@
 // database and calls onChange(), which makes the rules easy to test.
 
 import crypto from 'node:crypto';
-import { hash, newSecret, BY_LINK } from './db.js';
+import { hash, isEmail, newSecret, BY_LINK, ON_ASK } from './db.js';
 import { maskCards } from './safety.js';
 
 export const helperId = (escalationId) => `esc-${escalationId}`;
 export const cleanLanguage = (code) => (/^[a-z]{2}(-[A-Z][a-z]{3})?$/.test(code) ? code : null);
+// These people are managed on the admin page, not in the settings file.
+const byHand = (id) => id.startsWith('new-') || id.startsWith('ask-');
 const DAY = 24 * 60 * 60_000;
 const clip = (v, max) => maskCards(String(v ?? '').replace(/\s+/g, ' ').trim()).slice(0, max);
 
@@ -62,27 +64,46 @@ export class Desk {
   // ---------------- people ----------------
   // Everyone who can sign in: from the settings file, plus names added by hand.
   team() {
-    return this.db.prepare('SELECT id, name, step FROM staff WHERE org_id = ? AND active = 1 AND step < ? ORDER BY step, rowid').all(this.org.id, BY_LINK)
-      .map((s) => ({ id: s.id, name: s.name, step: this.org.steps[s.step].name, added: s.id.startsWith('new-') }));
+    return this.db.prepare('SELECT id, name, step, job AS role, email FROM staff WHERE org_id = ? AND active = 1 AND step < ? ORDER BY step, rowid').all(this.org.id, BY_LINK)
+      .map((s) => ({ id: s.id, name: s.name, step: this.stepName(s), stepNumber: s.step, role: s.role, email: s.email, added: byHand(s.id) }));
   }
+  stepName(s) { return s.step === ON_ASK ? 'Only when a colleague asks' : this.org.steps[s.step]?.name || ''; }
   // Returns the id to sign in with. A name that exists already is that person.
-  addPerson(name, step) {
+  addPerson(name, step, { role = '', email = '' } = {}) {
     const clean = clip(name, 30);
     if (!clean) throw new Error('Type a name first.');
     const team = this.team();
     const same = team.find((s) => s.name.toLowerCase() === clean.toLowerCase());
     if (same) return same.id;
-    if (!Number.isInteger(step) || !this.org.steps[step]) throw new Error('Choose a team.');
+    if (step !== ON_ASK && !(Number.isInteger(step) && this.org.steps[step])) throw new Error('Choose a team.');
+    if (email && !isEmail(email)) throw new Error('That email address does not look right.');
     if (team.length >= 100) throw new Error('The list is full. Remove someone first.');
     const id = `new-${crypto.randomUUID()}`;
-    this.db.prepare('INSERT INTO staff (org_id, id, name, step, key_hash) VALUES (?, ?, ?, ?, ?)').run(this.org.id, id, clean, step, hash(newSecret()));
+    this.db.prepare('INSERT INTO staff (org_id, id, name, step, key_hash, job, email) VALUES (?, ?, ?, ?, ?, ?, ?)').run(this.org.id, id, clean, step, hash(newSecret()), clip(role, 40), email);
     this.log('staff.added', { staffId: id });
     return id;
   }
-  // Only names added by hand. The others belong to the settings file.
+  // Role and email of anyone. Name and team of people from the settings file
+  // stay as that file says, because it is read again at every start.
+  editPerson(id, { name, step, role = '', email = '' }) {
+    const s = this.staff(String(id));
+    if (!s || s.step === BY_LINK) return;
+    if (email && !isEmail(email)) throw new Error('That email address does not look right.');
+    this.db.prepare('UPDATE staff SET job = ?, email = ? WHERE org_id = ? AND id = ?').run(clip(role, 40), email, this.org.id, s.id);
+    if (byHand(s.id)) {
+      const clean = clip(name, 30);
+      if (!clean) throw new Error('Type a name first.');
+      if (this.team().some((p) => p.id !== s.id && p.name.toLowerCase() === clean.toLowerCase())) throw new Error('Someone with that name is already in the list.');
+      if (step !== ON_ASK && !(Number.isInteger(step) && this.org.steps[step])) throw new Error('Choose a team.');
+      this.db.prepare('UPDATE staff SET name = ?, step = ? WHERE org_id = ? AND id = ?').run(clean, step, this.org.id, s.id);
+    }
+    this.route();
+  }
+  // Only people managed on the admin page. The others belong to the settings file.
   removePerson(id) {
-    if (!String(id).startsWith('new-') || !this.staff(id)) return;
+    if (!byHand(String(id)) || !this.staff(id)) return;
     if (this.assignment(id)) throw new Error('This person is with a customer right now.');
+    this.stopHelping(id);
     this.db.prepare("UPDATE staff SET active = 0, status = 'away' WHERE org_id = ? AND id = ?").run(this.org.id, id);
     this.db.prepare('DELETE FROM phones WHERE org_id = ? AND staff_id = ?').run(this.org.id, id);
     this.setPhoto(id, null);
@@ -138,13 +159,15 @@ export class Desk {
     return new Set(this.db.prepare('SELECT staff_id FROM offers WHERE request_id = ? AND declined = 1').all(id).map((r) => r.staff_id));
   }
   eligible(req) {
-    return this.reachable(req).filter((s) => !this.assignment(s.id));
+    return this.reachable(req).filter((s) => !this.busy(s.id));
   }
+  // In a call, or about to be brought into one.
+  busy(staffId) { return !!this.assignment(staffId) || !!this.helping(staffId); }
   // What a visitor may know BEFORE asking for help. It comes from who is really
   // connected and free, and gives no names or head counts.
   availability() {
     const anyone = this.reachable({ id: '', step: this.last, category: null });
-    const free = anyone.filter((s) => !this.assignment(s.id));
+    const free = anyone.filter((s) => !this.busy(s.id));
     // A phone that can ring is not the same as a person who is here, so say so.
     const here = free.filter((s) => this.isOnline(s.id));
     if (here.some((s) => s.step === 0)) return 'now';
@@ -157,7 +180,7 @@ export class Desk {
   face() {
     const photo = this.db.prepare('SELECT id FROM photos WHERE org_id = ? AND staff_id = ?');
     for (const s of this.reachable({ id: '', step: this.last, category: null }).sort((a, b) => a.step - b.step)) {
-      if (this.assignment(s.id) || !this.isOnline(s.id)) continue;
+      if (this.busy(s.id) || !this.isOnline(s.id)) continue;
       const found = photo.get(this.org.id, s.id);
       if (found) return { name: s.name.split(/\s+/)[0], photo: `/photo/${found.id}` };
     }
@@ -238,7 +261,7 @@ export class Desk {
   accept(id, staffId, now = Date.now()) {
     const req = this.request(id);
     // Someone in a line belongs to the person who held them, and to nobody else.
-    if (!req || !(req.state === 'held' ? req.held_by === staffId : req.state === 'routing' && this.eligible(req).some((s) => s.id === staffId))) return false;
+    if (!req || this.helping(staffId) || !(req.state === 'held' ? req.held_by === staffId : req.state === 'routing' && this.eligible(req).some((s) => s.id === staffId))) return false;
     let won = false;
     try {
       won = this.db.prepare("UPDATE requests SET state = 'accepted', assigned_to = ?, accepted_at = ?, step_deadline = NULL WHERE id = ? AND org_id = ? AND assigned_to IS NULL AND (state = 'routing' OR (state = 'held' AND held_by = ?))")
@@ -333,7 +356,10 @@ export class Desk {
     if (!['available', 'away'].includes(status)) return;
     this.db.prepare('UPDATE staff SET status = ? WHERE org_id = ? AND id = ?').run(status, this.org.id, staffId);
     this.log('staff.status', { staffId, detail: status });
-    if (status === 'away') for (const r of this.line(staffId)) this.unhold(r.id, staffId);
+    if (status === 'away') {
+      this.stopHelping(staffId);
+      for (const r of this.line(staffId)) this.unhold(r.id, staffId);
+    }
     this.route();
   }
   setOptIn(staffId, yes) {
@@ -379,9 +405,10 @@ export class Desk {
   }
 
   // ---------------- escalation ----------------
-  // While the call goes on, the staff member asks other people for help. Each
-  // gets a private link. The first to join is held in a waiting room, and only
-  // when the staff member says so does the customer move over to them.
+  // While the call goes on, the staff member picks people from the list. Whoever
+  // is here, or has a phone we can ring, is rung like for a customer. The others
+  // get a private link by email. The first to join is held in a waiting room, and
+  // only when the staff member says so does the customer move over to them.
   //
   //   open -> ready -> done        (closed: call ended or cancelled, expired: no answer)
   escalation(requestId) {
@@ -398,23 +425,58 @@ export class Desk {
     return this.db.prepare('SELECT * FROM invites i JOIN escalations e ON e.id = i.escalation_id WHERE i.token_hash = ? AND e.org_id = ?').get(tokenHash, this.org.id);
   }
 
-  // `to` = positions in the company's own list. Returns the new links, which
-  // are only known now, or null if this person has no call or already asked.
+  // Everyone this person can ask, and whether they would ring right now. Those who
+  // can answer come first, and among them it is a queue: whoever was picked last
+  // goes to the back, so the same engineer is not asked every time.
+  colleagues(staffId) {
+    const asked = new Map(this.db.prepare('SELECT i.staff_id id, MAX(e.created_at) at FROM invites i JOIN escalations e ON e.id = i.escalation_id WHERE e.org_id = ? AND i.staff_id IS NOT NULL GROUP BY i.staff_id').all(this.org.id).map((r) => [r.id, r.at]));
+    return this.team().filter((s) => s.id !== staffId).map((s) => ({ ...s, now: this.canHelp(s.id) ? 'rings' : this.busy(s.id) ? 'busy' : 'away' }))
+      .sort((a, b) => (b.now === 'rings') - (a.now === 'rings') || (asked.get(a.id) || 0) - (asked.get(b.id) || 0));
+  }
+  // The same rules as for customers: switched on, agreed if needed, and free.
+  canHelp(staffId) {
+    const s = this.staff(staffId);
+    return !!s && s.status === 'available' && !(this.org.steps[s.step]?.mustAgree && !s.opted_in) && !this.busy(staffId) && (this.isOnline(staffId) || this.ringable(staffId).length > 0);
+  }
+  // Open questions that ring for this person.
+  asksFor(staffId) {
+    if (!this.canHelp(staffId)) return [];
+    return this.db.prepare("SELECT e.*, i.token_hash FROM invites i JOIN escalations e ON e.id = i.escalation_id WHERE e.org_id = ? AND e.state = 'open' AND i.staff_id = ? AND i.delivery != 'declined' ORDER BY e.created_at").all(this.org.id, staffId);
+  }
+  // The call this person is waiting to be brought into.
+  helping(staffId) {
+    return this.db.prepare("SELECT * FROM escalations WHERE org_id = ? AND state = 'ready' AND taken_by = ?").get(this.org.id, staffId);
+  }
+  stopHelping(staffId) {
+    const esc = this.helping(staffId);
+    if (esc) this.untake(esc.id);
+  }
+  takeAsk(escalationId, staffId, now = Date.now()) {
+    const ask = this.asksFor(staffId).find((e) => e.id === escalationId);
+    return !!ask && this.take(ask.token_hash, '', now, staffId);
+  }
+  declineAsk(escalationId, staffId) {
+    const ask = this.asksFor(staffId).find((e) => e.id === escalationId);
+    if (ask) this.delivered(ask.token_hash, 'declined');
+  }
+
+  // `to` = ids of people in the list. Returns the new links, which are only
+  // known now, or null if this person has no call or already asked.
   escalate(staffId, { note, to, slack = false }, now = Date.now()) {
     const req = this.assignment(staffId);
     const text = maskCards(String(note ?? '').trim()).slice(0, 500);
-    const people = (this.org.escalation?.people || []).filter((_, i) => Array.isArray(to) && to.includes(i));
+    const people = this.colleagues(staffId).filter((p) => Array.isArray(to) && to.includes(p.id));
     if (!req || !text || (!people.length && !slack) || this.escalation(req.id)) return null;
     const id = crypto.randomUUID();
-    const expires = now + (this.org.escalation.seconds || 300) * 1000;
+    const expires = now + (this.org.escalation?.seconds || 300) * 1000;
     this.db.prepare("INSERT INTO escalations (id, org_id, request_id, asked_by, note, state, created_at, expires_at) VALUES (?, ?, ?, ?, ?, 'open', ?, ?)")
       .run(id, this.org.id, req.id, staffId, text, now, expires);
-    const targets = people.map((p) => ({ name: p.name, label: p.label || '', channel: p.email ? 'email' : 'link', email: p.email }));
+    const targets = people.map((p) => ({ staffId: p.id, name: p.name, label: p.role || p.step, channel: p.now === 'rings' ? 'ring' : p.email ? 'email' : 'link', email: p.email }));
     if (slack) targets.push({ name: '', label: 'Slack', channel: 'slack' });
     const links = targets.map((t) => {
       const token = newSecret();
-      this.db.prepare('INSERT INTO invites (token_hash, escalation_id, name, label, channel, delivery) VALUES (?, ?, ?, ?, ?, ?)')
-        .run(hash(token), id, t.name, t.label, t.channel, t.channel === 'link' ? 'copy' : 'sending');
+      this.db.prepare('INSERT INTO invites (token_hash, escalation_id, name, label, channel, delivery, staff_id) VALUES (?, ?, ?, ?, ?, ?, ?)')
+        .run(hash(token), id, t.name, t.label, t.channel, { link: 'copy', ring: 'ringing' }[t.channel] || 'sending', t.staffId || null);
       return { ...t, token, tokenHash: hash(token) };
     });
     this.log('escalation.asked', { requestId: req.id, staffId, detail: String(links.length), now });
@@ -426,23 +488,24 @@ export class Desk {
   }
 
   // Someone pressed Join. As with accept(), only one UPDATE can match.
-  take(tokenHash, typedName, now = Date.now()) {
+  // staffId is set when a person in the system joins from their own dashboard.
+  take(tokenHash, typedName, now = Date.now(), staffId = null) {
     const inv = this.invite(tokenHash);
     const name = inv && (inv.name || clip(typedName, 30));
     if (!name) return false;
-    const won = this.db.prepare("UPDATE escalations SET state = 'ready', taken_invite = ? WHERE id = ? AND state = 'open' AND expires_at > ?").run(tokenHash, inv.id, now).changes === 1;
+    const won = this.db.prepare("UPDATE escalations SET state = 'ready', taken_invite = ?, taken_by = ? WHERE id = ? AND state = 'open' AND expires_at > ?").run(tokenHash, staffId || helperId(inv.id), inv.id, now).changes === 1;
     if (won) {
-      // They become a staff member for this one call only.
-      this.db.prepare("INSERT INTO staff (org_id, id, name, step, key_hash) VALUES (?, ?, ?, ?, ?) ON CONFLICT (org_id, id) DO UPDATE SET name = excluded.name, active = 1")
+      // Whoever used a link becomes a staff member for this one call only.
+      if (!staffId) this.db.prepare("INSERT INTO staff (org_id, id, name, step, key_hash) VALUES (?, ?, ?, ?, ?) ON CONFLICT (org_id, id) DO UPDATE SET name = excluded.name, active = 1")
         .run(this.org.id, helperId(inv.id), name, BY_LINK, hash(newSecret()));
-      this.log('escalation.accepted', { requestId: inv.request_id, staffId: helperId(inv.id), now });
+      this.log('escalation.accepted', { requestId: inv.request_id, staffId: staffId || helperId(inv.id), now });
     }
     this.onChange();
     return won;
   }
   // They left the waiting room before being brought in, so others may join again.
   untake(escalationId, now = Date.now()) {
-    if (this.db.prepare("UPDATE escalations SET state = 'open', taken_invite = NULL, expires_at = MAX(expires_at, ?) WHERE id = ? AND state = 'ready'").run(now + 60_000, escalationId).changes) this.onChange();
+    if (this.db.prepare("UPDATE escalations SET state = 'open', taken_invite = NULL, taken_by = NULL, expires_at = MAX(expires_at, ?) WHERE id = ? AND state = 'ready'").run(now + 60_000, escalationId).changes) this.onChange();
   }
 
   // The customer moves from this staff member to the one in the waiting room.
@@ -450,17 +513,18 @@ export class Desk {
     const req = this.assignment(staffId);
     const esc = req && this.escalation(req.id);
     if (esc?.state !== 'ready') return null;
-    const to = helperId(esc.id);
+    const to = esc.taken_by;
+    if (this.assignment(to)) return null; // they took another call in the meantime
     const ok = this.db.prepare("UPDATE requests SET assigned_to = ? WHERE id = ? AND org_id = ? AND assigned_to = ? AND state IN ('accepted','active')").run(to, req.id, this.org.id, staffId).changes === 1;
     if (!ok) return null;
     this.db.prepare("UPDATE escalations SET state = 'done' WHERE id = ?").run(esc.id);
     this.log('escalation.handed_over', { requestId: req.id, staffId: to, now });
     this.route(now);
-    return this.staff(to).name;
+    return { id: to, name: this.staff(to).name };
   }
   // The private note that came with a call, for the person who took it over.
   handoverNote(staffId) {
-    const esc = this.db.prepare("SELECT * FROM escalations WHERE org_id = ? AND 'esc-' || id = ?").get(this.org.id, staffId);
+    const esc = this.db.prepare("SELECT e.* FROM escalations e JOIN requests r ON r.id = e.request_id WHERE e.org_id = ? AND e.taken_by = ? AND e.state = 'done' AND r.assigned_to = e.taken_by AND r.state IN ('accepted','active') ORDER BY e.created_at DESC").get(this.org.id, staffId);
     return esc ? { from: this.staff(esc.asked_by)?.name || 'A colleague', note: esc.note } : null;
   }
   closeEscalation(requestId, state = 'closed') {
@@ -507,7 +571,7 @@ export class Desk {
       return this.db.prepare('SELECT id FROM staff WHERE org_id = ? AND step = ? AND active = 1').all(this.org.id, req.step).some((s) => declined.has(s.id)) ? 'declined' : 'offline';
     }
     if (now < req.step_deadline) return null;
-    return here.every((s) => this.assignment(s.id)) ? 'busy' : 'no_answer';
+    return here.every((s) => this.busy(s.id)) ? 'busy' : 'no_answer';
   }
 
   log(type, { requestId = null, staffId = null, detail = null, now = Date.now() } = {}) {

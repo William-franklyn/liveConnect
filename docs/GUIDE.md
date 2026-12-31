@@ -82,11 +82,30 @@ After the call, **Your line** shows who is next, oldest first, with **Start** an
 
 ## Escalate: quietly ask someone else for help
 
-During a call, staff who cannot solve a problem press **Escalate**, write a short private note and choose who gets it. The customer sees nothing and the call goes on. A timer shows how long the search has taken.
+### 1. Add your people once
 
-The people on that list do not have liveConnect. They only receive a link. The first one to press **Join** gets it, and everyone else sees that someone is already helping. The winner waits outside the call, reading the note and the chat so far. When the staff member presses **Hand over**, the customer moves to them and sees "Yusuf has joined and will help you from here."
+The first time you open the admin page it asks for the language, and then **Who works with you?** Add everyone with a name and a role, such as "Eva, Engineer". You can come back any time with **People and roles**.
 
-Each company writes its own list, with any names and labels. Leave `escalation` out and there is no Escalate button.
+**When should they ring?** has two kinds of answers:
+
+- **Only when a colleague asks:** for specialists. They never get customers directly.
+- **One of your teams:** they also answer customers, in that team's turn.
+
+Each person then signs in once and connects their phone, as described in [Alerts on phones](#alerts-on-phones), and switches to available.
+
+### 2. Pick someone during a call
+
+Press **Escalate**, write a short private note and tick one or more people. Their phones and open dashboards ring just like when a customer calls, and show your name and the topic. The note only appears after they open the app.
+
+The first one to press **Join** gets it. It stops ringing for the others, who see who picked it up. The winner waits outside the call, reading the note and the chat so far. When you press **Hand over**, the customer moves to them and sees "Eva has joined and will help you from here."
+
+**The list is a queue.** People who can ring now come first, and whoever was picked last goes to the back, so the same engineer is not asked every time.
+
+### People who cannot be rung
+
+Someone who is switched off or has no phone connected gets an email with a private link, if you gave their address and set up email below. Without that, the list shows **Copy link** for that one person.
+
+A settings file can hold a starting list. After the first start, the admin page decides.
 
 ```json
 "escalation": {
@@ -101,7 +120,7 @@ Sending needs a one-time setup. Copy `.env.example` to `.env` and fill in what y
 
 - **Email:** a Gmail address and an [app password](https://support.google.com/accounts/answer/185833), not your normal password.
 - **Slack:** an [incoming webhook](https://docs.slack.dev/messaging/sending-messages-using-incoming-webhooks) for the channel your specialists read. It posts the note with a Join button.
-- **Neither:** every person still gets a **Copy link** button, so you can send it by WhatsApp or anything else.
+- **Neither:** people in the list still ring on their phones.
 
 Specialists outside your Wi-Fi need `--online`, because the links use the same address as the customer link.
 
@@ -158,7 +177,7 @@ It is each person's own choice, and **Remove my photo** takes it away at once. T
 
 Customers see the terms first and press **I agree, continue** to reach the form. The text is in `public/help.html`. When you change it, also change the date in `TERMS` in `server/app.js`, because every request saves which version the customer agreed to. Have a lawyer read the terms before real use.
 
-During a call, what both people say appears as text, with the right name, on screen and in the chat. **Captions on** at the top switches it off or on.
+During a call, what both people say appears as text, with the right name, on screen and in the chat. The three-dot menu at the top turns it off or on. The menu is not there when nobody in the call can write captions.
 
 - One person must be on a **computer with Chrome or Edge**, version 135 or newer. That computer writes down both voices, so a person on a phone sees captions too. With two phones there are no captions.
 - Each voice is written down in the language that person chose in the language menu.

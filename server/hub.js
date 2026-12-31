@@ -6,7 +6,7 @@
 import crypto from 'node:crypto';
 import { WebSocketServer, WebSocket } from 'ws';
 import { cleanLanguage, helperId } from './desk.js';
-import { BY_LINK, hash } from './db.js';
+import { BY_LINK, ON_ASK, hash } from './db.js';
 import { cleanSubscription } from './push.js';
 import { RateLimit, maskCards, pinOk } from './safety.js';
 
@@ -149,6 +149,14 @@ export class Hub {
       else send(this.staff.get(id), { type: 'notice', text: 'That request was already taken or closed.' });
       return;
     }
+    // A colleague in a call picked me.
+    if (msg.type === 'ask_take') {
+      if (this.desk.takeAsk(String(msg.id), id)) this.tellAsked(String(msg.id), id);
+      else send(this.staff.get(id), { type: 'toast', text: 'Someone is already helping' });
+      return;
+    }
+    if (msg.type === 'ask_decline') return this.desk.declineAsk(String(msg.id), id);
+    if (msg.type === 'ask_leave') return this.desk.stopHelping(id);
     if (msg.type === 'accept') {
       // Starting someone from my own line is no news: the others already know.
       const wasMine = this.desk.request(String(msg.id))?.state === 'held';
@@ -168,9 +176,12 @@ export class Hub {
     else if (msg.type === 'escalate_cancel') { if (this.desk.closeEscalation(req.id)) this.push(); }
     else if (msg.type === 'hand_over') {
       const esc = this.desk.escalation(req.id);
-      if (!this.invited.has(esc?.taken_invite)) return send(this.staff.get(id), { type: 'notice', text: 'They lost connection. Wait a moment, or ask someone else.' });
-      const name = this.desk.handOver(id);
-      if (name) send(this.staff.get(id), { type: 'toast', text: `${name} is with the customer now.` });
+      if (!this.helperHere(esc)) return send(this.staff.get(id), { type: 'notice', text: 'They lost connection. Wait a moment, or ask someone else.' });
+      const to = this.desk.handOver(id);
+      if (!to) return;
+      send(this.staff.get(id), { type: 'toast', text: `${to.name} is with the customer now.` });
+      // Someone from the list is connected already, so give them the chat so far here.
+      if (this.history.has(req.id)) send(this.staff.get(to.id), { type: 'history', items: this.chatFor(req.id, to.id) });
     } else this.pass(msg, this.staff.get(id), this.customers.get(req.id), req, id);
   }
 
@@ -218,6 +229,23 @@ export class Hub {
     }
   }
 
+  // Is the person who will take over still connected?
+  helperHere(esc) {
+    return !!esc && (esc.taken_by?.startsWith('esc-') ? this.invited.has(esc.taken_invite) : this.staff.has(esc.taken_by));
+  }
+  // Several people may be picked. The first one in gets it, the rest stop ringing.
+  tellAsked(escalationId, winnerId) {
+    const r = this.desk.request(this.desk.helping(winnerId).request_id);
+    const topic = this.desk.org.categories[r.category] || r.category;
+    const title = `${this.desk.staff(winnerId).name} picked it up`;
+    for (const i of this.desk.invites(escalationId)) {
+      if (!i.staff_id || i.staff_id === winnerId || i.delivery === 'declined' || this.desk.busy(i.staff_id)) continue;
+      send(this.staff.get(i.staff_id), { type: 'toast', text: `${title}: ${topic}` });
+      if (!this.rung.has(`${escalationId}:${i.staff_id}`)) continue;
+      for (const phone of this.desk.ringable(i.staff_id)) this.sendTo(phone, { title, body: `${topic}. Nothing to do.`, tag: escalationId, at: Date.now(), quiet: true }, { seconds: 300, topic: escalationId.replace(/-/g, '') });
+    }
+  }
+
   // Ring everyone who may answer, again and again, until someone accepts. It also
   // stops when they decline or switch off, and when the customer leaves or the
   // last step runs out of time.
@@ -234,6 +262,18 @@ export class Hub {
         for (const phone of this.desk.ringable(s.id)) this.sendTo(phone, { title: 'Someone needs help', body: `${this.desk.org.categories[r.category] || r.category}. Tap to answer.`, tag: r.id, at: now }, { seconds: 10, topic: r.id.replace(/-/g, '') });
       }
     }
+    // People a colleague picked ring in exactly the same way.
+    for (const e of this.desk.openEscalations().filter((x) => x.state === 'open')) {
+      const r = this.desk.request(e.request_id);
+      for (const i of this.desk.invites(e.id)) {
+        if (!i.staff_id || !this.desk.asksFor(i.staff_id).some((a) => a.id === e.id)) continue;
+        const key = `${e.id}:${i.staff_id}`;
+        still.add(key);
+        if (now - (this.rung.get(key) || 0) < this.ringMs) continue;
+        this.rung.set(key, now);
+        for (const phone of this.desk.ringable(i.staff_id)) this.sendTo(phone, { title: `${this.desk.staff(e.asked_by)?.name} needs your help`, body: `${this.desk.org.categories[r.category] || r.category}. Tap to answer.`, tag: e.id, at: now }, { seconds: 10, topic: e.id.replace(/-/g, '') });
+      }
+    }
     // A quiet reminder for whoever is free but still has someone in their line.
     for (const r of this.desk.openRequests().filter((x) => x.state === 'held')) {
       const key = `held:${r.id}`;
@@ -248,20 +288,21 @@ export class Hub {
   escalate(staffId, msg) {
     const say = (text) => send(this.staff.get(staffId), { type: 'notice', text });
     if (!this.askLimit.allow(staffId)) return say('You have asked several times already. Wait a few minutes.');
-    const slack = msg.slack === true && !!this.notify.hasSlack && !!this.desk.org.escalation;
+    const slack = msg.slack === true && !!this.notify.hasSlack;
     const asked = this.desk.escalate(staffId, { note: msg.note, to: msg.to, slack });
     if (!asked) return say('Write a short note and choose at least one person.');
     const org = this.desk.org;
     for (const l of asked.links) {
       const link = `${this.linkBase()}/join#invite=${l.token}`;
       this.links.set(l.tokenHash, link);
-      const invite = { brand: org.name, from: this.desk.staff(staffId).name, category: org.categories[asked.req.category] || asked.req.category, note: asked.note, link, language: org.language, minutes: Math.round((org.escalation.seconds || 300) / 60) };
-      if (l.channel === 'link') continue;
+      const invite = { brand: org.name, from: this.desk.staff(staffId).name, category: org.categories[asked.req.category] || asked.req.category, note: asked.note, link, language: org.language, minutes: Math.round((org.escalation?.seconds || 300) / 60) };
+      if (['link', 'ring'].includes(l.channel)) continue;
       if (l.channel === 'email' && !this.notify.hasEmail) { this.desk.delivered(l.tokenHash, 'copy'); continue; }
       (l.channel === 'slack' ? this.notify.slack(invite) : this.notify.email(l.email, invite))
         .then(() => this.desk.delivered(l.tokenHash, 'sent'))
         .catch((err) => { console.error(`[escalation] ${l.channel} failed:`, err.message); this.desk.delivered(l.tokenHash, 'failed'); });
     }
+    this.ring(Date.now()); // at once, not at the next tick
     this.push();
   }
 
@@ -383,7 +424,8 @@ export class Hub {
           byLink: me.step === BY_LINK,
           canRing: this.desk.ringable(id).length > 0,
           thisPhone: ws.keyHash && this.desk.phone(ws.keyHash) ? (this.desk.phone(ws.keyHash).push ? 'alerts' : 'quiet') : null,
-          step: this.desk.org.steps[me.step]?.name || '',
+          step: me.job || this.desk.stepName(me),
+          onlyAsked: me.step === ON_ASK,
           photo: this.desk.myPhoto(id),
           mustAgree: !!this.desk.org.steps[me.step]?.mustAgree,
           isLast: me.step === this.desk.last && this.desk.last > 0,
@@ -401,9 +443,12 @@ export class Hub {
         iceServers: mine ? this.iceServers : [],
         captions: mine ? this.captionView(mine, ws) : null,
         languages: mine ? this.languageView(mine, ws) : null,
+        // Colleagues who picked me, and the call I am about to be brought into.
+        asks: this.desk.asksFor(id).map((e) => ({ id: e.id, ...this.askView(e) })),
+        helping: this.helpingView(id),
         helpers: mine && me.step !== BY_LINK ? {
-          people: (this.desk.org.escalation?.people || []).map((p) => ({ name: p.name, label: p.label || '', email: !!p.email && !!this.notify.hasEmail })),
-          slack: !!this.desk.org.escalation && !!this.notify.hasSlack,
+          people: this.desk.colleagues(id).map((p) => ({ id: p.id, name: p.name, label: p.role || p.step, now: p.now, email: !!p.email && !!this.notify.hasEmail })),
+          slack: !!this.notify.hasSlack,
         } : null,
       });
     }
@@ -423,13 +468,21 @@ export class Hub {
     }
   }
 
+  askView(esc) {
+    const req = this.desk.request(esc.request_id);
+    return { from: this.desk.staff(esc.asked_by)?.name || 'A colleague', category: this.desk.org.categories[req.category] || req.category, note: esc.note, waitedMs: Date.now() - esc.created_at };
+  }
+  helpingView(staffId) {
+    const esc = this.desk.helping(staffId);
+    return esc ? { ...this.askView(esc), chat: this.chatFor(esc.request_id, staffId) } : null;
+  }
   escalationView(requestId) {
     const esc = this.desk.escalation(requestId);
     if (!esc) return null;
     return {
       state: esc.state, note: esc.note, waitedMs: Date.now() - esc.created_at,
-      helper: esc.state === 'ready' ? this.desk.staff(helperId(esc.id)).name : null,
-      invites: this.desk.invites(esc.id).map((i) => ({ name: i.name || 'Slack', label: i.name ? i.label : '', delivery: i.delivery, link: this.links.get(i.token_hash) || null })),
+      helper: esc.state === 'ready' ? this.desk.staff(esc.taken_by)?.name : null,
+      invites: this.desk.invites(esc.id).map((i) => ({ name: i.name || 'Slack', label: i.name ? i.label : '', delivery: i.delivery, link: ['ringing', 'declined'].includes(i.delivery) ? null : this.links.get(i.token_hash) || null })),
     };
   }
 
@@ -461,7 +514,7 @@ export class Hub {
         this.desk.closeEscalation(e.request_id, 'expired');
         send(this.staff.get(e.asked_by), { type: 'notice', text: 'Nobody could join in time. You can ask again.' });
         this.push();
-      } else if (e.state === 'ready' && !this.invited.has(e.taken_invite)) {
+      } else if (e.state === 'ready' && !this.helperHere(e)) {
         // Allow a blink, as everywhere else, before offering the place again.
         const since = this.missing.get(`e:${e.id}`) ?? now;
         this.missing.set(`e:${e.id}`, since);
@@ -472,7 +525,7 @@ export class Hub {
     for (const id of this.captions.keys()) if (!open.some((r) => r.id === id)) this.captions.delete(id);
     for (const id of this.history.keys()) if (!open.some((r) => r.id === id)) this.history.delete(id);
     if (waiting) this.desk.route(now);
-    if (waiting || held || this.rung.size) this.ring(now);
+    if (waiting || held || this.rung.size || this.desk.openEscalations().length) this.ring(now);
   }
 
   // A phone that loses signal does not say goodbye. If it misses a ping we

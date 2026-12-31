@@ -61,16 +61,18 @@ sequenceDiagram
     actor C as Customer
     actor S as Staff
     participant L as liveConnect
-    actor X as Specialists, no app needed
+    actor X as Colleagues you picked
     C->>S: In a call
     S->>L: Private note and who to ask
-    L->>X: One-time link by email, Slack or copy
-    X->>L: First one presses Join
-    L-->>S: Yusuf is ready
+    L->>X: Their phones ring, like for a customer
+    X->>L: The first one to press Join gets it, the rest stop ringing
+    L-->>S: Eva is ready
     S->>L: Hand over
-    L->>C: Yusuf has joined and will help you from here
+    L->>C: Eva has joined and will help you from here
     Note over C,X: The chat continues. The customer never sees the note.
 ```
+
+Everyone is added once on the admin page, with a name and a role. The list works like a queue: whoever was picked last goes to the back.
 
 ## What it can do
 

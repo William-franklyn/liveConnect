@@ -51,6 +51,7 @@ export function createApp({ org, dbFile, newKeys = false, tls = null, iceServers
     Object.assign(org, { language, guests: guests === 'auto' ? 'auto' : 'company' });
     db.prepare('INSERT OR REPLACE INTO companies (org_id, language, guests) VALUES (?, ?, ?)').run(org.id, org.language, org.guests);
   };
+  const clean = ({ role, email }) => ({ role: String(role ?? ''), email: String(email ?? '').trim() });
   // The address customers should open. index.js fills it in once it knows it.
   let customerUrl = '';
   let linkNote = ''; // shown on the admin page when something is wrong with the link
@@ -94,8 +95,9 @@ export function createApp({ org, dbFile, newKeys = false, tls = null, iceServers
       try {
         if (body.company) chooseLanguage(body.company);
         if (body.remove) desk.removePerson(body.remove);
-        const id = body.add ? desk.addPerson(body.add.name, body.add.step) : null;
-        return json(res, 200, { staff: desk.team(), steps: org.steps.map((s) => s.name), company: { language: org.language, guests: org.guests }, id });
+        const id = body.add ? desk.addPerson(body.add.name, body.add.step, clean(body.add)) : null;
+        if (body.edit) desk.editPerson(body.edit.id, { ...body.edit, ...clean(body.edit) });
+        return json(res, 200, { staff: desk.team(), steps: org.steps.map((s) => s.name), email: !!notify.hasEmail, company: { language: org.language, guests: org.guests }, id });
       } catch (err) {
         return json(res, 400, { error: err.message });
       }

@@ -139,9 +139,15 @@ export function openDb(file) {
 // puts everyone on the right step.
 // Older databases miss the newest columns.
 function addColumns(db) {
-  const have = new Set(db.prepare("SELECT name FROM pragma_table_info('requests')").all().map((c) => c.name));
-  for (const [name, type] of [['held_by', 'TEXT'], ['held_at', 'INTEGER'], ['agreed_terms', 'TEXT'], ['ip', 'TEXT'], ['device', 'TEXT'], ['language', 'TEXT']]) {
-    if (!have.has(name)) db.exec(`ALTER TABLE requests ADD COLUMN ${name} ${type}`);
+  const added = {
+    requests: { held_by: 'TEXT', held_at: 'INTEGER', agreed_terms: 'TEXT', ip: 'TEXT', device: 'TEXT', language: 'TEXT' },
+    staff: { job: "TEXT NOT NULL DEFAULT ''", email: "TEXT NOT NULL DEFAULT ''" }, // what they do, and where to write when they cannot be rung
+    escalations: { taken_by: 'TEXT' }, // who the call goes to
+    invites: { staff_id: 'TEXT' }, // someone in the system, who can be rung
+  };
+  for (const [table, columns] of Object.entries(added)) {
+    const have = new Set(db.prepare('SELECT name FROM pragma_table_info(?)').all(table).map((c) => c.name));
+    for (const [name, type] of Object.entries(columns)) if (!have.has(name)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${name} ${type}`);
   }
 }
 
@@ -185,7 +191,7 @@ export function checkOrg(org) {
   if (org.escalation && !helpers.length) fail('"escalation" needs at least one person, or remove it.');
   for (const p of helpers) {
     if (!p.name) fail('everyone under "escalation" needs a "name".');
-    if (p.email && !/^[^\s@,;<>]+@[^\s@,;<>]+$/.test(p.email)) fail(`the email of ${p.name} does not look right.`);
+    if (p.email && !isEmail(p.email)) fail(`the email of ${p.name} does not look right.`);
   }
   return org;
 }
@@ -193,6 +199,10 @@ export function checkOrg(org) {
 // People who join through a link are not part of the chain. This number is far
 // above any real step, so routing never picks them by itself.
 export const BY_LINK = 1000;
+// People in the system who never get customers directly. They only ring when a
+// colleague in a call picks them. Routing stops long before this number too.
+export const ON_ASK = 999;
+export const isEmail = (v) => typeof v === 'string' && v.length <= 120 && /^[^\s@,;:<>"()]+@[^\s@,;:<>"()]+$/.test(v);
 
 // Everyone in the chain, each with the number of their step.
 export const everyone = (org) => org.steps.flatMap((s, step) => s.people.map((p) => ({ ...p, step })));
@@ -205,7 +215,14 @@ export function syncStaff(db, org, { newKeys = false } = {}) {
   // the settings file, so they stay unless their step no longer exists.
   const issued = [];
   if (newKeys) db.prepare('DELETE FROM phones WHERE org_id = ?').run(org.id);
-  db.prepare("UPDATE staff SET active = 0 WHERE org_id = ? AND step < ? AND (id NOT LIKE 'new-%' OR step >= ?)").run(org.id, BY_LINK, org.steps.length);
+  db.prepare("UPDATE staff SET active = 0 WHERE org_id = ? AND step < ? AND ((id NOT LIKE 'new-%' AND id NOT LIKE 'ask-%') OR (step >= ? AND step < ?))").run(org.id, BY_LINK, org.steps.length, ON_ASK);
+  // The specialists in the settings file are only the starting list. After that
+  // the admin page decides, so a person removed there does not come back.
+  for (const p of org.escalation?.people || []) {
+    const id = `ask-${p.name.toLowerCase()}`;
+    db.prepare('INSERT INTO staff (org_id, id, name, step, key_hash, job, email) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (org_id, id) DO NOTHING').run(org.id, id, p.name, ON_ASK, hash(newSecret()), p.label || '', p.email || '');
+    if (p.email) db.prepare("UPDATE staff SET email = ? WHERE org_id = ? AND id = ? AND email = ''").run(p.email, org.id, id);
+  }
   for (const s of everyone(org)) {
     const exists = db.prepare('SELECT 1 FROM staff WHERE org_id = ? AND id = ?').get(org.id, s.id);
     const key = !exists || newKeys ? newSecret() : null;

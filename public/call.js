@@ -51,7 +51,9 @@ export class Call {
     mountPickers($('call'));
     addEventListener('language', (e) => { if (this.running) this.send({ type: 'language', code: e.detail }); });
     $('lang-go').onclick = () => this.interpreter.prepare(this.languages.mine, this.languages.theirs, { tapped: true });
+    document.addEventListener('click', (e) => { if (!$('more').contains(e.target)) $('more').open = false; });
     $('btn-cc').onclick = () => {
+      $('more').open = false;
       const c = this.captions;
       if (!c?.possible) return this.addChat('Live captions need one of you to be on a computer with Chrome or Edge.', 'notice');
       if (this.isStaff && c.offByCustomer) return this.addChat('The customer switched captions off.', 'notice');
@@ -416,10 +418,11 @@ export class Call {
   setCaptions(c) {
     this.captions = c;
     const on = c?.on && c.possible;
-    $('btn-cc').textContent = !c?.possible ? 'No captions' : on ? 'Captions on' : 'Captions off';
-    $('btn-cc').setAttribute('aria-pressed', !!on);
+    // Nobody in this call can write captions? Then say nothing about them.
+    $('more').hidden = !c?.possible;
+    $('btn-cc').textContent = on ? 'Turn captions off' : 'Turn captions on';
     if (on !== this.toldCaptions && c?.possible) {
-      if (on) this.addChat('Live captions are on. What you both say appears as text. Tap "Captions on" at the top to switch them off.', 'notice');
+      if (on) this.addChat('Live captions are on. What you both say appears as text. You can turn them off in the menu at the top.', 'notice');
       else if (this.toldCaptions) this.addChat('Live captions are off.', 'notice');
       this.toldCaptions = on;
     }
@@ -584,7 +587,7 @@ const VIEW = `
   <div class="call-main">
     <div class="call-top">
       <div><strong id="brand" translate="no"></strong><span id="call-status" role="status"></span></div>
-      <button type="button" id="btn-cc" aria-pressed="false">Captions</button>
+      <details id="more" hidden><summary aria-label="More">⋮</summary><button type="button" id="btn-cc"></button></details>
       <span id="call-time"></span>
     </div>
     <p id="sharing" hidden>You are sharing your screen <button type="button" id="stop-sharing">Stop sharing</button></p>
