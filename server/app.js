@@ -2,6 +2,7 @@
 // Puts the parts together and serves the pages with plain node:http.
 // index.js starts it for real; the tests start it with short timers.
 
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import https from 'node:https';
@@ -17,6 +18,10 @@ import { createPusher } from './push.js';
 import { RateLimit, clientIp, isLocal, pinOk } from './safety.js';
 
 const PUBLIC = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
+// Changes only when the pages themselves change, not at every restart. Phones
+// keep an app open for days, so an open page compares this and reloads itself.
+const VERSION = crypto.createHash('sha256').update(fs.readdirSync(PUBLIC, { recursive: true }).filter((f) => /\.(js|css|html|json)$/.test(f)).sort()
+  .map((f) => f + fs.readFileSync(path.join(PUBLIC, f), 'utf8')).join('\0')).digest('hex').slice(0, 12);
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.webp': 'image/webp', '.png': 'image/png', '.json': 'application/json', '.webmanifest': 'application/manifest+json' };
 // Change this date whenever the terms in public/help.html change. Every request
 // saves which version the customer agreed to.
@@ -70,7 +75,7 @@ export function createApp({ org, dbFile, newKeys = false, tls = null, iceServers
 
   const handler = async (req, res) => {
     const { pathname } = new URL(req.url, 'http://x');
-    if (req.method === 'GET' && pathname === '/api/config') return json(res, 200, { name: org.name, referenceLabel: org.referenceLabel, demo: org.demo, categories: org.categories, customerUrl, appUrl: isPublic ? `${origin()}/app` : '', pushKey: pusher.publicKey, linkNote, terms: TERMS });
+    if (req.method === 'GET' && pathname === '/api/config') return json(res, 200, { name: org.name, referenceLabel: org.referenceLabel, demo: org.demo, categories: org.categories, customerUrl, appUrl: isPublic ? `${origin()}/app` : '', pushKey: pusher.publicKey, linkNote, terms: TERMS, version: VERSION });
     if (req.method === 'GET' && (pathname === '/qr.svg' || pathname === '/qr-app.svg') && customerUrl) {
       res.writeHead(200, { ...HEADERS, 'content-type': 'image/svg+xml' });
       return res.end(await QRCode.toString(pathname === '/qr-app.svg' ? `${origin()}/app` : customerUrl, { type: 'svg', margin: 2 }));

@@ -1165,3 +1165,10 @@ test('escalate: phones of picked people ring like for a customer, and the losers
   assert.equal(sent.filter((x) => x.title.includes('needs your help')).length, rings, 'silent for everyone');
   assert.deepEqual(sent.filter((x) => x.quiet).map((x) => [x.to, x.title]), [['2', 'Muhammad Hassan picked it up']]);
 });
+
+test('pages know which version they are, so an app left open can update itself', async (t) => {
+  const version = async () => { const { base } = await start(t); return (await (await fetch(`http://${base}/api/config`)).json()).version; };
+  const v = await version();
+  assert.match(v, /^[0-9a-f]{12}$/);
+  assert.equal(await version(), v, 'a plain restart does not reload anyone');
+});

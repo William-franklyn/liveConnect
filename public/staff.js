@@ -221,9 +221,14 @@ function signIn(login) {
 
 // With --online the public address arrives a few seconds after the start, and it
 // changes on every restart, so keep checking and redraw the QR when it does.
+let version;
 async function loadInvite() {
   try {
-    const { customerUrl: url, name, appUrl: app, pushKey: key, linkNote } = await (await fetch('/api/config')).json();
+    const { customerUrl: url, name, appUrl: app, pushKey: key, linkNote, version: now } = await (await fetch('/api/config')).json();
+    // liveConnect was updated while this page stayed open: load the new page, but
+    // never in the middle of a call. Without this an old page misses new things.
+    version ??= now;
+    if (now !== version && state && !state.session && !state.helping) return location.reload();
     $('org').textContent = brand = name;
     if ($('brand')) $('brand').textContent = name; // in case a call opened before this arrived
     pushKey = key;
@@ -721,7 +726,8 @@ async function clearAlerts() {
 let hiddenAt = 0;
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) hiddenAt = Date.now();
-  else if (isApp && link && Date.now() - hiddenAt > 3000) link.refresh();
+  else loadInvite();
+  if (!document.hidden && isApp && link && Date.now() - hiddenAt > 3000) link.refresh();
 });
 
 if (isApp) navigator.serviceWorker?.register('/sw.js').catch(() => {});
