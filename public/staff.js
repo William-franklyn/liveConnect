@@ -2,6 +2,7 @@
 import { currentLanguage, ready, setLanguage, t } from '/i18n.js';
 import { COMPLETE, LANGUAGES, fillLanguages, language } from '/languages.js';
 import { canSummarize, summarize } from '/summary.js';
+import { drawMenu } from '/nav.js';
 import { Call, connect, initials, readJson } from '/call.js';
 
 const $ = (id) => document.getElementById(id);
@@ -102,7 +103,7 @@ $('signin-form').onsubmit = async (e) => {
   }
 };
 
-const MENU = ['who', 'new-form', 'to-activity', 'to-insights', 'to-manage', 'to-setup', 'to-people'];
+const MENU = ['who', 'new-form', 'company-setup'];
 function showTeam() {
   $('signin-title').textContent = 'Who are you today?';
   $('signin-text').textContent = '';
@@ -844,7 +845,7 @@ $('alerts-test').onclick = () => {
 
 function appSignIn(title, text) {
   $('page').hidden = $('signin').hidden = false;
-  $('board').hidden = $('signin-form').hidden = $('who').hidden = $('new-form').hidden = $('to-activity').hidden = $('to-insights').hidden = true;
+  $('board').hidden = $('signin-form').hidden = $('who').hidden = $('new-form').hidden = $('company-setup').hidden = true;
   $('signin-title').textContent = title;
   $('signin-text').textContent = text;
   // "standalone" exists only on iPhone and iPad. false = still inside Safari.
@@ -889,7 +890,7 @@ document.addEventListener('visibilitychange', () => {
 if (isApp) navigator.serviceWorker?.register('/sw.js').catch(() => {});
 await ready;
 if (!isApp && location.pathname !== '/join') account = await ask('/api/me').catch(() => account);
-$('manage-link').hidden = !['owner', 'manager'].includes(account.me?.access);
+if (!isApp && location.pathname !== '/join') drawMenu(account, document.querySelector('#board .bar'));
 const saved = isApp ? (localStorage.getItem('phone') ? { staffKey: localStorage.getItem('phone') } : null) : JSON.parse(sessionStorage.getItem('login') || 'null');
 if (account.managed && !saved?.invite) account.me ? signIn({ me: true }) : showLogin();
 else if (saved) signIn(saved);

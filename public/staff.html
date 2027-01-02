@@ -52,11 +52,13 @@
     </form>
     <div id="who" hidden></div>
     <p id="staff-terms" class="fine">Calls can have live captions: speech is turned into text by Google or Microsoft. The chat and the captions are saved as text for up to 12 months. By signing in you agree to that.</p>
-    <button id="to-people" class="wide" hidden>People and roles</button>
-    <button id="to-setup" class="wide" hidden>Company language</button>
-    <a id="to-manage" class="button wide" href="/manage" hidden>Create your owner account</a>
-    <a id="to-activity" class="button wide" href="/activity" hidden>See all activity</a>
-    <a id="to-insights" class="button wide" href="/insights" hidden>Conversations and insights</a>
+    <details id="company-setup" hidden><summary>Set up this company</summary>
+      <button id="to-people" class="wide">People and roles</button>
+      <button id="to-setup" class="wide">Company language</button>
+      <a class="button wide" href="/manage">Create your owner account</a>
+      <a class="button wide" href="/activity">Activity</a>
+      <a class="button wide" href="/insights">Conversations</a>
+    </details>
     <ol id="install" hidden>
       <li>Tap the Share button. On newer iPhones, tap the three dots first.</li>
       <li>Choose Add to Home Screen, then Add.</li>
@@ -84,7 +86,7 @@
 
   <div id="board" hidden>
     <header class="bar">
-      <img src="/logo.svg" alt="" width="30" height="30"><strong id="org" translate="no"></strong><select data-language class="lang" aria-label="Language"></select><a id="manage-link" class="button bar-link" href="/manage" hidden>Manage</a>
+      <img src="/logo.svg" alt="" width="30" height="30"><strong id="org" translate="no"></strong><select data-language class="lang" aria-label="Language"></select>
       <button id="switch" class="chip" title="Switch person"><b id="me-initials" aria-hidden="true"></b><span><span id="me" translate="no"></span><small id="me-role"></small></span></button>
     </header>
     <p id="link-lost" class="strip" hidden>Connection lost. You will not receive requests until it is back.</p>

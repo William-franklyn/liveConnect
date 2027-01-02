@@ -6,7 +6,7 @@ A customer opens a page or scans a QR code. No app, no account. The request ring
 
 It is made for any company whose customers sometimes need a human right now: hotels first, then software support teams.
 
-> Status: working demo. Please do not use it with real customer data yet. See [Limits](#limits).
+> Status: ready for a first pilot. Create your owner account before real customers use it, and read the [Limits](#limits).
 
 ## The problem
 
@@ -72,16 +72,38 @@ sequenceDiagram
     Note over C,X: The chat continues. The customer never sees the note.
 ```
 
-Everyone is added once on the admin page, with a name and a role. The list works like a queue: whoever was picked last goes to the back.
+Everyone is added once on the Team page, with a name and a role. The list works like a queue: whoever was picked last goes to the back.
 
 ## What it can do
 
-| For customers | For staff | For the owner |
-| :--- | :--- | :--- |
-| Works in the browser, on any phone | Phone rings until someone accepts, even with the app closed | Silent Activity page |
-| Chat, voice, video, screen sharing from a computer | Accept, Decline or Hold for me | Alert when nobody answers in 40 seconds |
-| Sees who is being asked and their place in line | Escalate to a specialist with a private note, written from the chat on a computer with Chrome | Rings answered and missed, per person |
-| Live captions of the call, with an off switch | Installs on the home screen, no app store | Own chain, names, topics and times. Block abusive callers |
+**For customers**
+
+- Works in the browser, on any phone
+- Chat, voice, video, and screen or video sharing with sound from a computer
+- Sees who is being asked and their place in line
+- Live captions, with an off switch
+- **Keep me posted** or **Schedule a call** when the problem needs more time
+
+**For staff**
+
+- The phone rings until someone accepts, even with the app closed
+- Accept, Decline or Hold for me
+- Escalate to a colleague with a private note
+- Follow-ups they still owe a customer
+- Installs on the home screen, no app store
+
+**For managers and owners**, one menu on every page:
+
+| Menu | What it is for |
+| :--- | :--- |
+| My calls | Answer customers. This is the only page staff see |
+| Overview | Today in numbers, and what to do before you launch |
+| Activity | Every ring: who answered, who missed it, how long it took |
+| Conversations | Read and search what was said |
+| Insights | What the conversations show together |
+| Team | Add people, choose their role, remove them |
+| Log | Who signed in, changed or read something |
+| Settings and data | Company language, downloads, backups, email test |
 
 **In your company's own language.** The person who sets liveConnect up picks the language, and the whole app is in it: English, Turkish, Spanish, Russian, Indonesian, French, German, Chinese or Swahili. Anyone can still switch for themselves, and calls between two languages are translated live.
 
@@ -111,7 +133,7 @@ flowchart LR
     subgraph Browsers
         C[Customer page]
         S[Staff dashboard<br/>and phone app]
-        O[Activity page]
+        O[Manage pages]
     end
     subgraph Server[Node.js server]
         H[hub.js<br/>live connections]
@@ -124,7 +146,7 @@ flowchart LR
     S <-->|WebSocket| H
     H <--> D
     D <--> DB
-    O -->|reads history| DB
+    O -->|team, log, history| DB
     H --> P
     H --> N
     P -.->|Apple, Google, Mozilla| S
@@ -180,9 +202,8 @@ Made with plain JavaScript, Node.js, WebSockets, WebRTC, Web Push and SQLite. No
 
 ## Next
 
-- Personal sign-in for every staff member
 - One system for many companies
-- An AI summary after the call, only with the customer's permission
+- Two-step sign-in
 
 ## Credits
 

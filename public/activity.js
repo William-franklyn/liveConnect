@@ -2,6 +2,7 @@
 // rings are waiting now, how long each one took, and who picked up.
 import { currentLanguage, ready, t } from '/i18n.js';
 import { readJson } from '/call.js';
+import { drawMenu } from '/nav.js';
 
 const $ = (id) => document.getElementById(id);
 let pin = sessionStorage.getItem('pin') || '';
@@ -112,7 +113,9 @@ $('pin-form').onsubmit = (e) => { e.preventDefault(); pin = $('pin').value; refr
 $('pin').oninput = () => { if ($('pin').value.length === 4) $('pin-form').requestSubmit(); };
 for (const b of $('period').children) b.onclick = () => { days = Number(b.dataset.days); refresh(); };
 await ready;
-const { managed } = await fetch('/api/me', { method: 'POST', body: '{}' }).then((r) => r.json()).catch(() => ({ managed: false }));
-$('manage-link').hidden = !managed;
+const account = await fetch('/api/me', { method: 'POST', body: '{}' }).then((r) => r.json()).catch(() => ({ managed: false }));
+const { managed } = account;
+$('company').textContent = (await fetch('/api/config').then((r) => r.json()).catch(() => ({}))).name || '';
+drawMenu(account, document.querySelector('.bar'));
 if (pin || managed) refresh(); else $('signin').hidden = false;
 setInterval(() => { if (!$('report').hidden) refresh(); }, 2000);

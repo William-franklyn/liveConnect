@@ -4,6 +4,7 @@
 import { currentLanguage, ready, t } from '/i18n.js';
 import { language } from '/languages.js';
 import { readJson } from '/call.js';
+import { drawMenu } from '/nav.js';
 import { canSummarize, findStory, openReader } from '/summary.js';
 
 const $ = (id) => document.getElementById(id);
@@ -170,6 +171,7 @@ function drawCharts() {
     return b;
   }));
   $('days').style.setProperty('--n', days.length);
+  $('days-box').hidden = !data.conversations.length; // no empty chart
   $('days-axis').replaceChildren(...[0, Math.floor((days.length - 1) / 2), days.length - 1].map((i) => el('span', calendar(days[i].date))));
 
   const most = Math.max(1, ...grid.flat());
@@ -241,8 +243,18 @@ function pick(ids, label, own = false) {
   $('find').value = '';
   shown = 30;
   if (search) load(); else drawList();
+  if (location.hash === '#insights') { jump = true; location.hash = '#list'; view(); } // from a pattern to the conversations behind it
   $('list-box').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
 }
+// Two views of the same period: reading conversations, and what they show together.
+let jump = false;
+function view() {
+  const now = location.hash === '#insights' ? 'insights' : 'list';
+  for (const s of document.querySelectorAll('[data-view]')) s.classList.toggle('elsewhere', s.dataset.view !== now);
+}
+addEventListener('hashchange', () => { view(); if (!jump) scrollTo(0, 0); jump = false; });
+view();
+
 function drawList() {
   const day = $('on-date').value, part = $('on-part').value;
   const list = data.conversations.filter((c) => (!picked || picked.ids.has(c.id)) && (!day || c.date === day) && (part === '' || c.part === Number(part)));
@@ -364,6 +376,8 @@ $('filter-off').onclick = () => { picked = null; $('on-date').value = $('on-part
 $('more-rows').onclick = () => { shown += 50; drawList(); };
 addEventListener('language', () => { if (data) setTimeout(draw, 300); }); // day names come from the browser, not from the phrase book
 await ready;
-const { managed } = await fetch('/api/me', { method: 'POST', body: '{}' }).then((r) => r.json()).catch(() => ({ managed: false }));
-$('manage-link').hidden = !managed;
+const account = await fetch('/api/me', { method: 'POST', body: '{}' }).then((r) => r.json()).catch(() => ({ managed: false }));
+const { managed } = account;
+$('company').textContent = (await fetch('/api/config').then((r) => r.json()).catch(() => ({}))).name || '';
+drawMenu(account, document.querySelector('.bar'));
 if (pin || managed) load(); else $('signin').hidden = false;

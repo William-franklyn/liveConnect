@@ -17,7 +17,7 @@
     <form id="pin-form"><input id="pin" type="password" inputmode="numeric" maxlength="4" autocomplete="off" aria-label="Admin PIN"><button class="primary wide">Continue</button></form>
   </main>
   <div id="report" hidden>
-    <header class="bar"><img src="/logo.svg" alt="" width="30" height="30"><strong>Insights</strong><select data-language class="lang" aria-label="Language"></select><a id="manage-link" href="/manage" class="button bar-link" hidden>Manage</a><a href="/activity" class="button bar-link">Activity</a><a href="/admin" class="button">Staff page</a></header>
+    <header class="bar"><img src="/logo.svg" alt="" width="30" height="30"><strong id="company" translate="no"></strong><select data-language class="lang" aria-label="Language"></select></header>
     <p id="example-note" class="strip" hidden>Example: a made-up hotel, not your data. <button type="button" id="example-off">Show my own</button></p>
     <p id="lost" class="strip" hidden>Not updating. liveConnect cannot be reached.</p>
     <main class="insights">
@@ -25,28 +25,28 @@
         <div id="choose"><select id="period" class="lang" aria-label="Period"></select><button type="button" id="example-on">See an example</button></div>
         <dl id="totals"></dl>
       </section>
-      <section class="full">
-        <h2>Worth knowing</h2>
-        <p class="fine">Patterns in your conversations that happen more often than you would expect by accident. Press one to read them.</p>
-        <ol id="patterns" class="cards"></ol>
-      </section>
-      <section class="full" id="ai-box">
-        <div class="head"><div><h2>What the AI noticed</h2><p id="ai-state" class="fine" role="status"></p></div><button type="button" id="ai-run" class="primary" hidden></button></div>
-        <ol id="story" class="cards"></ol>
-        <div id="wishes-box" hidden><h3>What customers wished for</h3><ul id="wishes"></ul></div>
-      </section>
-      <section class="full"><h2>Conversations per day</h2><div id="days" class="columns"></div><div id="days-axis" class="axis"></div></section>
-      <section><h2>When people ask</h2><div class="scroll"><table id="grid"></table></div></section>
-      <section><h2>What people mention</h2><ul id="mentions" class="bars"></ul></section>
-      <section><h2>Topics they chose</h2><ul id="topics" class="bars"></ul><p class="fine legend"><i></i>Not solved or not answered</p></section>
-      <section id="feelings-box" hidden><h2>How customers felt</h2><ul id="feelings" class="bars"></ul></section>
-      <section class="full" id="list-box">
-        <h2>All conversations</h2>
+      <section data-view="list" class="full" id="list-box">
+        <h2>Conversations</h2>
         <form id="find-form"><input id="find" type="search" maxlength="80" placeholder="Search what was said" aria-label="Search what was said"><input id="on-date" type="date" aria-label="Date"><select id="on-part" class="lang" aria-label="Part of the day"></select></form>
         <p id="filter" hidden><span id="filter-text"></span><button type="button" id="filter-off">Show all</button></p>
         <ol id="list" class="rows"></ol>
         <button type="button" id="more-rows" hidden>Show more</button>
       </section>
+      <section data-view="insights" class="full">
+        <h2>Worth knowing</h2>
+        <p class="fine">Patterns in your conversations that happen more often than you would expect by accident. Press one to read them.</p>
+        <ol id="patterns" class="cards"></ol>
+      </section>
+      <section data-view="insights" class="full" id="ai-box">
+        <div class="head"><div><h2>What the AI noticed</h2><p id="ai-state" class="fine" role="status"></p></div><button type="button" id="ai-run" class="primary" hidden></button></div>
+        <ol id="story" class="cards"></ol>
+        <div id="wishes-box" hidden><h3>What customers wished for</h3><ul id="wishes"></ul></div>
+      </section>
+      <section data-view="insights" class="full" id="days-box"><h2>Conversations per day</h2><div id="days" class="columns"></div><div id="days-axis" class="axis"></div></section>
+      <section data-view="insights"><h2>When people ask</h2><div class="scroll"><table id="grid"></table></div></section>
+      <section data-view="insights"><h2>What people mention</h2><ul id="mentions" class="bars"></ul></section>
+      <section data-view="insights"><h2>Topics they chose</h2><ul id="topics" class="bars"></ul><p class="fine legend"><i></i>Not solved or not answered</p></section>
+      <section data-view="insights" id="feelings-box" hidden><h2>How customers felt</h2><ul id="feelings" class="bars"></ul></section>
     </main>
   </div>
 </div>

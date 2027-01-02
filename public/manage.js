@@ -3,6 +3,7 @@
 import { currentLanguage, ready, setLanguage, t } from '/i18n.js';
 import { COMPLETE, LANGUAGES, fillLanguages, language } from '/languages.js';
 import { initials, readJson } from '/call.js';
+import { drawMenu } from '/nav.js';
 
 const $ = (id) => document.getElementById(id);
 const ON_ASK = 999;
@@ -42,7 +43,7 @@ const why = (err) => (err instanceof TypeError ? 'Could not reach the server.' :
 // ---------------- overview ----------------
 const CHECKS = {
   team: ['Two people can sign in', 'Add someone on the Team page, so calls are answered when you are away.'],
-  phone: ['A phone rings for new requests', 'Open your dashboard and press Connect my phone.'],
+  phone: ['A phone rings for new requests', 'Open My calls and press Connect my phone.'],
   call: ['A call was made in the last 7 days', 'Scan the customer code with a phone and try the whole journey.'],
   email: ['Emails go out', 'Set up the company email, then send yourself a test under Settings and data.'],
   address: ['The public address never changes', 'A free link changes at every restart. Use Tailscale or your own address, see docs/GUIDE.md.'],
@@ -232,7 +233,6 @@ $('language-form').onsubmit = async (e) => {
 function tab() {
   const now = TABS.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'overview';
   for (const x of TABS) $(`tab-${x}`).hidden = x !== now;
-  for (const a of $('tabs').children) a.hash === `#${now}` ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current');
   if (now === 'log' && me) loadLog();
   scrollTo(0, 0);
 }
@@ -271,6 +271,7 @@ if (!start?.managed) {
 else if (me.access === 'staff') location.replace('/admin');
 else {
   $('report').hidden = false;
+  drawMenu(start, document.querySelector('.bar'));
   await refresh();
   tab();
   setInterval(refresh, 5000);

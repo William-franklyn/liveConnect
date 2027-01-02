@@ -2,6 +2,11 @@
 
 Setup and details. For what liveConnect is, start with the [README](https://github.com/William-franklyn/liveConnect#readme).
 
+- **Set up:** [Run it](#run-it), [From demo to real company](#from-demo-to-real-company), [The chain of people](#the-chain-of-people), [Alerts on phones](#alerts-on-phones), [Languages](#languages), [A real face on the website](#a-real-face-on-the-website), [Strict networks](#strict-networks)
+- **During a call:** [Hold for me](#hold-for-me-a-personal-line), [Escalate](#escalate-quietly-ask-someone-else-for-help), [Sharing a screen or a video with sound](#sharing-a-screen-or-a-video-with-sound), [Terms and live captions](#terms-and-live-captions), [Blocking someone](#blocking-someone), [Follow-ups](#follow-ups-keep-me-posted-schedule-a-call)
+- **Managing:** [Activity](#activity-which-rings-were-slow-or-missed), [Insights](#insights-what-your-conversations-tell-you)
+- **For developers:** [How it works under the hood](#how-it-works-under-the-hood)
+
 ## Run it
 
 ```bash
@@ -44,7 +49,7 @@ Out of the box, liveConnect is a demo: everyone shares the PIN `0000`. To make i
 
 | | Owner | Manager | Staff |
 | :--- | :---: | :---: | :---: |
-| Own dashboard and calls | yes | yes | yes |
+| My calls | yes | yes | yes |
 | Add, change and remove staff | yes | yes | no |
 | Activity, conversations, insights, log | yes | yes | no |
 | Managers and owners | yes | no | no |
@@ -116,6 +121,59 @@ A company adds the button to its own website with one line:
 <script src="https://YOUR-LIVECONNECT-ADDRESS/widget.js" defer></script>
 ```
 
+## Alerts on phones
+
+Staff can put liveConnect on their phone's home screen. Their phone then rings when someone needs help, even with the app closed. It is free and there is no app store.
+
+1. Start with a public address: `npm start -- --online`. A phone will not install the app from a Wi-Fi address.
+2. On the admin page, press **Connect my phone** and scan the code.
+3. iPhone (iOS 16.4 or newer): tap Share, then **Add to Home Screen**, and open liveConnect from there. Android: just continue in the browser.
+4. Type the six digit code and turn on the availability switch. The same tap asks to allow alerts. If alerts are off, a red reminder stays at the top of the app.
+5. Press **Send me a test** and lock the phone.
+
+The phone rings every 4 seconds until someone accepts. It also stops when you decline or switch off, when the customer leaves, or when the last step runs out of time. An open dashboard keeps sounding too. When someone accepts or holds the request, everyone else who was asked sees who picked it up, and the ringing alert on their phone changes to that.
+
+**A free alert cannot ring through silent mode.** Only an app from the App Store or a real phone call can.
+
+**The address must stay the same.** The app and its alerts belong to one address. Without the setup below, `--online` uses a Cloudflare test link: it changes at every start, so the app must be added again, and since December 2026 new links can take [2 to 14 minutes or more](https://github.com/cloudflare/cloudflared/issues/1835) to work.
+
+### A free address that never changes (do this once)
+
+1. Install [Tailscale](https://tailscale.com/download) on the laptop and sign in.
+2. Run `npm start -- --online`. liveConnect notices Tailscale and uses it by itself.
+3. The first time, the terminal shows a page to open. Allow public links there. The very first link can take up to 10 minutes.
+
+After that every start gives the same address. Phones and customers do not need Tailscale. The laptop must stay on, so a real business needs a proper server. If you have another permanent address, use `npm start -- --url https://...`.
+
+## Languages
+
+The first time someone opens the admin page, liveConnect asks **Which language does your company work in?** That choice is saved, and from then on everything is in that language: the staff pages, the customer page, phone alerts, emails, Slack messages and the button on the website. You can change it later under **Settings and data**.
+
+- **Everyone can switch for themselves.** The language menu at the top of every page changes it for that person only. It is remembered in that browser.
+- **Guests from many countries?** Tick the box when you choose the language. The customer page then opens in the language of each customer's own phone.
+- **Complete languages:** English, Turkish, Spanish, Russian, Indonesian, French, German, Chinese (simplified) and Swahili. Other languages in the menu work for translation and captions in a call, and the screens stay in English.
+- The words are written ahead of time in `public/words/*.json`, one file per language: `"English text": "translated text"`. Change a line there to change it in the app. To add a language, copy a file, translate it and add its code to `COMPLETE` in `public/languages.js`. A test checks that no text is missing.
+- Your own topics, team names and labels come from the settings file. Write them in your own language there. You can also set `"language": "tr"` and `"guests": "auto"` in that file and skip the question.
+
+### Live translation in a call
+
+If the two people use different languages, the chat, the captions and what the customer wrote in the form are translated both ways. The original stays visible underneath.
+
+- One person must be on a computer with Chrome (138 or newer) or Edge. That computer translates for both, so a phone works on the other side.
+- The first time, press **Translate** in the bar at the top. The browser downloads the two languages, which can take a while and needs free disk space.
+- It is free and the text is translated on that computer, not sent to a translation company.
+- Chrome cannot translate Swahili at the moment. Edge knows more languages.
+
+## A real face on the website
+
+On My calls, press the round **+** next to "You are available" and choose a photo. The button on the company's website then shows that photo and "Amina is online now", only while that person is signed in, available and not in a call. The first available person with a photo is shown.
+
+It is each person's own choice, and **Remove my photo** takes it away at once. The photo is cut to a small square in the browser, which also removes the hidden location details phones add.
+
+## Strict networks
+
+If a call cannot connect directly, set a TURN relay with `TURN_URL`, `TURN_USERNAME` and `TURN_CREDENTIAL`.
+
 ## Hold for me: a personal line
 
 When someone is busy they press **Hold for me** on a waiting request. The ringing stops for everyone, and that customer is now their responsibility. This also works during a call: a small bar shows who is waiting. The customer reads "Amina will be with you soon" and their place in line.
@@ -178,54 +236,15 @@ Sending needs a one-time setup. Copy `.env.example` to `.env` and fill in what y
 
 Specialists outside your Wi-Fi need `--online`, because the links use the same address as the customer link.
 
-## Alerts on phones
+## Sharing a screen or a video with sound
 
-Staff can put liveConnect on their phone's home screen. Their phone then rings when someone needs help, even with the app closed. It is free and there is no app store.
+Press **Share** and choose what to show. To let the other person hear it too, switch on the audio option in the window the browser opens. The bar at the top then says "You are sharing your screen with sound".
 
-1. Start with a public address: `npm start -- --online`. A phone will not install the app from a Wi-Fi address.
-2. On the admin page, press **Connect my phone** and scan the code.
-3. iPhone (iOS 16.4 or newer): tap Share, then **Add to Home Screen**, and open liveConnect from there. Android: just continue in the browser.
-4. Type the six digit code and turn on the availability switch. The same tap asks to allow alerts. If alerts are off, a red reminder stays at the top of the app.
-5. Press **Send me a test** and lock the phone.
+- **A Chrome tab** has sound on every computer. This is the best way to play a recorded video: drag the file into a new tab and share that tab.
+- **The entire screen** has sound in Chrome and Edge on Windows, and on a Mac with macOS 14.2 and Chrome 141 or newer.
+- **Firefox and Safari** share the picture only.
 
-The phone rings every 4 seconds until someone accepts. It also stops when you decline or switch off, when the customer leaves, or when the last step runs out of time. An open dashboard keeps sounding too. When someone accepts or holds the request, everyone else who was asked sees who picked it up, and the ringing alert on their phone changes to that.
-
-**A free alert cannot ring through silent mode.** Only an app from the App Store or a real phone call can.
-
-**The address must stay the same.** The app and its alerts belong to one address. Without the setup below, `--online` uses a Cloudflare test link: it changes at every start, so the app must be added again, and since December 2026 new links can take [2 to 14 minutes or more](https://github.com/cloudflare/cloudflared/issues/1835) to work.
-
-### A free address that never changes (do this once)
-
-1. Install [Tailscale](https://tailscale.com/download) on the laptop and sign in.
-2. Run `npm start -- --online`. liveConnect notices Tailscale and uses it by itself.
-3. The first time, the terminal shows a page to open. Allow public links there. The very first link can take up to 10 minutes.
-
-After that every start gives the same address. Phones and customers do not need Tailscale. The laptop must stay on, so a real business needs a proper server. If you have another permanent address, use `npm start -- --url https://...`.
-
-## Languages
-
-The first time someone opens the admin page, liveConnect asks **Which language does your company work in?** That choice is saved, and from then on everything is in that language: the staff pages, the customer page, phone alerts, emails, Slack messages and the button on the website. You can change it later with **Company language** on the admin page.
-
-- **Everyone can switch for themselves.** The language menu at the top of every page changes it for that person only. It is remembered in that browser.
-- **Guests from many countries?** Tick the box when you choose the language. The customer page then opens in the language of each customer's own phone.
-- **Complete languages:** English, Turkish, Spanish, Russian, Indonesian, French, German, Chinese (simplified) and Swahili. Other languages in the menu work for translation and captions in a call, and the screens stay in English.
-- The words are written ahead of time in `public/words/*.json`, one file per language: `"English text": "translated text"`. Change a line there to change it in the app. To add a language, copy a file, translate it and add its code to `COMPLETE` in `public/languages.js`. A test checks that no text is missing.
-- Your own topics, team names and labels come from the settings file. Write them in your own language there. You can also set `"language": "tr"` and `"guests": "auto"` in that file and skip the question.
-
-### Live translation in a call
-
-If the two people use different languages, the chat, the captions and what the customer wrote in the form are translated both ways. The original stays visible underneath.
-
-- One person must be on a computer with Chrome (138 or newer) or Edge. That computer translates for both, so a phone works on the other side.
-- The first time, press **Translate** in the bar at the top. The browser downloads the two languages, which can take a while and needs free disk space.
-- It is free and the text is translated on that computer, not sent to a translation company.
-- Chrome cannot translate Swahili at the moment. Edge knows more languages.
-
-## A real face on the website
-
-On the staff page, press the round **+** next to "You are available" and choose a photo. The button on the company's website then shows that photo and "Amina is online now", only while that person is signed in, available and not in a call. The first available person with a photo is shown.
-
-It is each person's own choice, and **Remove my photo** takes it away at once. The photo is cut to a small square in the browser, which also removes the hidden location details phones add.
+If the other person hears their own voice come back, share the tab instead of the entire screen. Phones can watch and listen, but cannot share their screen.
 
 ## Terms and live captions
 
@@ -237,42 +256,6 @@ During a call, what both people say appears as text, with the right name, on scr
 - Each voice is written down in the language that person chose in the language menu.
 - It is free, but the sound goes to Google or Microsoft to be turned into text.
 
-## Sharing a screen or a video with sound
-
-Press **Share** and choose what to show. To let the other person hear it too, switch on the audio option in the window the browser opens. The bar at the top then says "You are sharing your screen with sound".
-
-- **A Chrome tab** has sound on every computer. This is the best way to play a recorded video: drag the file into a new tab and share that tab.
-- **The entire screen** has sound in Chrome and Edge on Windows, and on a Mac with macOS 14.2 and Chrome 141 or newer.
-- **Firefox and Safari** share the picture only.
-
-If the other person hears their own voice come back, share the tab instead of the entire screen. Phones can watch and listen, but cannot share their screen.
-
-## Follow-ups: keep me posted, schedule a call
-
-Some problems take longer than one call. When you end a call, choose **It needs more time**. The customer's screen then offers two things. It also appears after other calls, and when nobody could answer. Leaving an email is always their choice.
-
-- **Keep me posted:** they leave an email. It appears under **Follow-ups** on the dashboard of the person who took the call. Write a short note and press **Send**. The email holds your note and a link. The link opens a page with your photo, your note and two buttons: **It works, thank you** and **Still not fixed, talk to Amina**. The first one marks the request as solved.
-- **Schedule a call:** they choose a time and get a link by email. The call stands in your Follow-ups, and five minutes before, your dashboard and your phone tell you. Press **Call now** to email them that you are ready.
-
-Whoever opens a link rings for the person they already know. After one minute without an answer, or if that person is away, it rings for everyone. They do not have to explain anything again.
-
-Customers only get emails they asked for: the booked time, your news, or your invitation. Everything is in their language and their time zone. Email addresses are deleted 30 days after the follow-up is closed, or after 90 days if nobody ever answered it.
-
-The emails need the same setup as escalation emails below. Without it, press **Copy link** and write to them yourself. Links only work outside your Wi-Fi when liveConnect runs with a public address, and the free address changes at every restart unless you use Tailscale, so older links stop working.
-
-## Insights: what your conversations tell you
-
-Open `/insights`, or press **Read conversations** on the Manage page. In the demo it only opens on the laptop itself. Press **See an example** to look at a made-up hotel first.
-
-- **All conversations.** Every one with its date, time and part of the day. Search what was said, or filter by date. Press one to read it word for word. Only typed messages and live captions are saved, so without captions the spoken words are missing.
-- **Graphs.** Conversations per day, weekday against time of day, topics, and what people mention. Press any bar or square to read the conversations behind it.
-- **Worth knowing.** Patterns nobody asked for: something that peaks on one weekday, is new this month, often ends unsolved, has no topic of its own, or was marked solved while the customer came back. This is counting, not AI. Each one is compared with what chance alone would give, and leads to the real conversations.
-- **What the AI noticed.** On a computer that can run the free AI in Chrome, press **Read them now**. It reads each conversation once and notes the problem, the cause, the mood and what the customer wished for. Then it looks for what several have in common. Every finding must point to at least two real conversations. It can still be wrong, so read them.
-
-Patterns need volume. Below 10 conversations there are none, and with a few dozen only strong ones show up.
-
-Conversations from before this version were deleted as promised at the time, so they show only the topic and the form. Everything is deleted after 12 months.
-
 ## Blocking someone
 
 In a call, open the three-dot menu at the top and press **Block this person**. It is kept away from **End** on purpose, and asks once more first. The call ends. That browser cannot start a request for 30 days, and anything else it had waiting stops. The person is not told.
@@ -283,11 +266,37 @@ The Activity page lists who is blocked, by whom and until when, with **Unblock**
 
 A determined person can get around a device block with a private window or another phone. An address shows which connection was used, not who the person is.
 
+## Follow-ups: keep me posted, schedule a call
+
+Some problems take longer than one call. When you end a call, choose **It needs more time**. The customer's screen then offers two things. It also appears after other calls, and when nobody could answer. Leaving an email is always their choice.
+
+- **Keep me posted:** they leave an email. It appears under **Follow-ups** on My calls of the person who took the call. Write a short note and press **Send**. The email holds your note and a link. The link opens a page with your photo, your note and two buttons: **It works, thank you** and **Still not fixed, talk to Amina**. The first one marks the request as solved.
+- **Schedule a call:** they choose a time and get a link by email. The call stands in your Follow-ups, and five minutes before, your dashboard and your phone tell you. Press **Call now** to email them that you are ready.
+
+Whoever opens a link rings for the person they already know. After one minute without an answer, or if that person is away, it rings for everyone. They do not have to explain anything again.
+
+Customers only get emails they asked for: the booked time, your news, or your invitation. Everything is in their language and their time zone. Email addresses are deleted 30 days after the follow-up is closed, or after 90 days if nobody ever answered it.
+
+The emails need the same setup as escalation emails below. Without it, press **Copy link** and write to them yourself. Links only work outside your Wi-Fi when liveConnect runs with a public address, and the free address changes at every restart unless you use Tailscale, so older links stop working.
+
 ## Activity: which rings were slow or missed
 
-`http://localhost:8080/activity` is for the owner or manager. It never makes a sound. It shows who is waiting right now, how long every ring took, who answered, who it rang for without an answer, and totals per person. A ring that waits 40 seconds or more is marked in red. Change `slowSeconds` in the settings file to use another limit. Customer names and messages are not shown.
+**Activity** in the menu is for the owner or manager. It never makes a sound. It shows who is waiting right now, how long every ring took, who answered, who it rang for without an answer, and totals per person. A ring that waits 40 seconds or more is marked in red. Change `slowSeconds` in the settings file to use another limit. Customer names and messages are not shown.
 
 It is for managers and owners. In the demo it uses the PIN and only opens on the laptop or its Wi-Fi.
+
+## Insights: what your conversations tell you
+
+Press **Conversations** to read and search them, or **Insights** to see what they show together. Both are in the menu. In the demo it only opens on the laptop itself. Press **See an example** to look at a made-up hotel first.
+
+- **All conversations.** Every one with its date, time and part of the day. Search what was said, or filter by date. Press one to read it word for word. Only typed messages and live captions are saved, so without captions the spoken words are missing.
+- **Graphs.** Conversations per day, weekday against time of day, topics, and what people mention. Press any bar or square to read the conversations behind it.
+- **Worth knowing.** Patterns nobody asked for: something that peaks on one weekday, is new this month, often ends unsolved, has no topic of its own, or was marked solved while the customer came back. This is counting, not AI. Each one is compared with what chance alone would give, and leads to the real conversations.
+- **What the AI noticed.** On a computer that can run the free AI in Chrome, press **Read them now**. It reads each conversation once and notes the problem, the cause, the mood and what the customer wished for. Then it looks for what several have in common. Every finding must point to at least two real conversations. It can still be wrong, so read them.
+
+Patterns need volume. Below 10 conversations there are none, and with a few dozen only strong ones show up.
+
+Conversations from before this version were deleted as promised at the time, so they show only the topic and the form. Everything is deleted after 12 months.
 
 ## How it works under the hood
 
@@ -302,6 +311,7 @@ It is for managers and owners. In the demo it uses the PIN and only opens on the
 | `server/later.js` | Follow-ups: promises after a call and the customer's link |
 | `server/accounts.js` | Sign-in, passwords, roles and one-time links |
 | `server/records.js`, `server/restore.js` | The log, downloads and backups, and putting a backup back |
+| `public/nav.js` | The one menu that managers and owners see on every page |
 | `public/manage.*`, `public/welcome.*` | The Manage page, and choosing a password |
 | `server/insights.js` | Counts, compares and finds patterns in saved conversations |
 | `server/example.js` | The made-up hotel for the example |
@@ -331,7 +341,3 @@ It is for managers and owners. In the demo it uses the PIN and only opens on the
 - **The note stays private.** The server never sends it, or the list of people, to the customer. Emails and Slack leave out the customer's name.
 - **Handing over is one change in the database.** The request gets a new owner, so the old one is out at once. The two browsers then set up a new direct call.
 - **Staff cannot reach other sessions.** The server looks up which session belongs to a person. The browser never names it.
-
-## Strict networks
-
-If a call cannot connect directly, set a TURN relay with `TURN_URL`, `TURN_USERNAME` and `TURN_CREDENTIAL`.
