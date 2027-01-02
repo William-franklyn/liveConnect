@@ -506,5 +506,7 @@
  "News about your request": "Talebinizle ilgili haber",
  "Did it work? Tell us here, or talk to us again:": "İşe yaradı mı? Buradan bildirin veya bizimle yeniden konuşun:",
  "{name} is ready for your call": "{name} görüşmeniz için hazır",
- "Open this link to start. You do not need an app:": "Başlamak için bu bağlantıyı açın. Uygulama gerekmez:"
+ "Open this link to start. You do not need an app:": "Başlamak için bu bağlantıyı açın. Uygulama gerekmez:",
+ "You are sharing your screen with sound": "Ekranınızı sesle paylaşıyorsunuz",
+ "Your screen is shared without sound. For sound, share again and switch on the audio option in the window that opens. A Chrome tab works on every computer.": "Ekranınız sessiz paylaşılıyor. Ses için yeniden paylaşın ve açılan pencerede ses seçeneğini açın. Chrome sekmesi her bilgisayarda çalışır."
 }

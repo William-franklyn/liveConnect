@@ -506,5 +506,7 @@
  "News about your request": "Novedades sobre tu solicitud",
  "Did it work? Tell us here, or talk to us again:": "¿Funcionó? Cuéntanoslo aquí o vuelve a hablar con nosotros:",
  "{name} is ready for your call": "{name} ya puede atender tu llamada",
- "Open this link to start. You do not need an app:": "Abre este enlace para empezar. No necesitas ninguna aplicación:"
+ "Open this link to start. You do not need an app:": "Abre este enlace para empezar. No necesitas ninguna aplicación:",
+ "You are sharing your screen with sound": "Estás compartiendo tu pantalla con sonido",
+ "Your screen is shared without sound. For sound, share again and switch on the audio option in the window that opens. A Chrome tab works on every computer.": "Tu pantalla se comparte sin sonido. Para el sonido, comparte de nuevo y activa la opción de audio en la ventana que se abre. Una pestaña de Chrome funciona en cualquier ordenador."
 }

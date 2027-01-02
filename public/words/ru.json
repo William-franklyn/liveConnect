@@ -506,5 +506,7 @@
  "News about your request": "Новости по вашему запросу",
  "Did it work? Tell us here, or talk to us again:": "Помогло? Сообщите здесь или поговорите с нами ещё раз:",
  "{name} is ready for your call": "{name}: всё готово к вашему звонку",
- "Open this link to start. You do not need an app:": "Откройте эту ссылку, чтобы начать. Приложение не нужно:"
+ "Open this link to start. You do not need an app:": "Откройте эту ссылку, чтобы начать. Приложение не нужно:",
+ "You are sharing your screen with sound": "Вы показываете экран со звуком",
+ "Your screen is shared without sound. For sound, share again and switch on the audio option in the window that opens. A Chrome tab works on every computer.": "Экран показывается без звука. Чтобы был звук, поделитесь ещё раз и включите звук в открывшемся окне. Вкладка Chrome работает на любом компьютере."
 }

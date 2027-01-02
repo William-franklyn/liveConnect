@@ -506,5 +506,7 @@
  "News about your request": "Kabar tentang permintaan Anda",
  "Did it work? Tell us here, or talk to us again:": "Apakah berhasil? Beri tahu kami di sini, atau bicara lagi dengan kami:",
  "{name} is ready for your call": "{name} siap untuk panggilan Anda",
- "Open this link to start. You do not need an app:": "Buka tautan ini untuk mulai. Tidak perlu aplikasi:"
+ "Open this link to start. You do not need an app:": "Buka tautan ini untuk mulai. Tidak perlu aplikasi:",
+ "You are sharing your screen with sound": "Anda membagikan layar dengan suara",
+ "Your screen is shared without sound. For sound, share again and switch on the audio option in the window that opens. A Chrome tab works on every computer.": "Layar Anda dibagikan tanpa suara. Agar ada suara, bagikan lagi dan nyalakan opsi audio di jendela yang terbuka. Tab Chrome berfungsi di semua komputer."
 }

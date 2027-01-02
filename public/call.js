@@ -3,8 +3,8 @@
 // Used by the customer page and the staff page.
 //
 // The staff browser always makes the WebRTC offer and the customer always
-// answers, so the two can never offer at the same moment and collide. Three
-// "lanes" (mic, camera, screen) are agreed once at the start, empty. Turning
+// answers, so the two can never offer at the same moment and collide. Four
+// "lanes" (mic, camera, screen, the screen's sound) are agreed once at the start, empty. Turning
 // something on just drops a track into its lane with replaceTrack().
 
 import { Captioner, canCaption } from '/captions.js';
@@ -12,8 +12,18 @@ import { currentLanguage, mountPickers, t } from '/i18n.js';
 import { language } from '/languages.js';
 import { Interpreter, canTranslate } from '/translate.js';
 
-const LANES = ['mic', 'cam', 'screen'];
+const LANES = ['mic', 'cam', 'screen', 'sound'];
+const KINDS = ['audio', 'video', 'video', 'audio'];
+const BUTTONS = ['mic', 'cam', 'screen']; // sound comes and goes with the screen
 const $ = (id) => document.getElementById(id);
+
+// Opens on "Entire screen" and offers its sound. Voices from this call are left
+// out where the browser can do that, or the other person would hear themselves.
+const SCREEN = {
+  video: { displaySurface: 'monitor' },
+  audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, restrictOwnAudio: true },
+  systemAudio: 'include', windowAudio: 'system',
+};
 
 const WHY_NOT = {
   network: 'The browser cannot reach its speech service.',
@@ -26,16 +36,16 @@ export class Call {
   constructor({ isStaff, send }) {
     this.isStaff = isStaff;
     this.send = send;
-    this.tracks = { mic: null, cam: null, screen: null };
+    this.tracks = { mic: null, cam: null, screen: null, sound: null };
     this.pc = null;
     this.sid = null; // id of the current connection, so late messages from an old one are ignored
     this.early = []; // addresses that arrived before the description they belong to
     this.running = false;
     $('call').innerHTML = VIEW; // fixed text from this file, nothing a person typed
-    for (const lane of LANES) $(`btn-${lane}`).onclick = () => this.toggle(lane);
+    for (const lane of BUTTONS) $(`btn-${lane}`).onclick = () => this.toggle(lane);
     if (!navigator.mediaDevices?.getDisplayMedia) $('btn-screen').hidden = true; // phones can't share
     $('stop-sharing').onclick = () => this.setTrack('screen', null);
-    $('btn-unmute').onclick = () => { $('remote-audio').play(); $('btn-unmute').hidden = true; };
+    $('btn-unmute').onclick = () => { $('remote-audio').play(); $('remote-sound').play().catch(() => {}); $('btn-unmute').hidden = true; };
 
     $('btn-chat').onclick = () => this.openChat(!this.chatOpen);
     $('chat-peek').onclick = () => this.openChat(true);
@@ -247,7 +257,7 @@ export class Call {
   async offer() {
     this.open(crypto.randomUUID());
     const pc = this.pc;
-    for (const kind of ['audio', 'video', 'video']) pc.addTransceiver(kind, { direction: 'sendrecv' });
+    for (const kind of KINDS) pc.addTransceiver(kind, { direction: 'sendrecv' });
     await this.fillLanes(pc);
     await pc.setLocalDescription();
     if (pc === this.pc) this.send({ type: 'signal', data: { sid: this.sid, description: pc.localDescription } });
@@ -289,10 +299,10 @@ export class Call {
     const pc = (this.pc = new RTCPeerConnection({ iceServers: this.iceServers }));
     pc.onicecandidate = (e) => { if (e.candidate) this.send({ type: 'signal', data: { sid, candidate: e.candidate } }); };
     pc.ontrack = (e) => {
-      const el = [$('remote-audio'), $('remote-cam'), $('remote-screen')][pc.getTransceivers().indexOf(e.transceiver)];
+      const el = [$('remote-audio'), $('remote-cam'), $('remote-screen'), $('remote-sound')][pc.getTransceivers().indexOf(e.transceiver)];
       el.srcObject = new MediaStream([e.track]);
       if (el.id === 'remote-audio') { this.remoteVoice = e.track; this.feedCaptions(); }
-      el.play().catch(() => { if (el.id === 'remote-audio') $('btn-unmute').hidden = false; });
+      el.play().catch(() => { if (el.tagName === 'AUDIO') $('btn-unmute').hidden = false; });
     };
     pc.onconnectionstatechange = () => {
       if (pc !== this.pc) return;
@@ -307,7 +317,7 @@ export class Call {
 
   fillLanes(pc) {
     const lanes = pc.getTransceivers();
-    return Promise.all(LANES.map((lane, i) => this.tracks[lane] && lanes[i].sender.replaceTrack(this.tracks[lane])));
+    return Promise.all(LANES.map((lane, i) => this.tracks[lane] && lanes[i]?.sender.replaceTrack(this.tracks[lane])));
   }
 
   // ---------------- my microphone, camera and screen ----------------
@@ -319,12 +329,13 @@ export class Call {
     try {
       const md = navigator.mediaDevices;
       if (!md) throw Object.assign(new Error(), { name: 'Insecure' });
-      const stream = lane === 'screen' ? await md.getDisplayMedia({ video: { displaySurface: 'monitor' } }) // opens on "Entire screen"
+      const stream = lane === 'screen' ? await md.getDisplayMedia(SCREEN)
         : await md.getUserMedia(lane === 'mic' ? { audio: { echoCancellation: true, noiseSuppression: true } } : { video: { width: { ideal: 640 } } });
-      const [track] = stream.getTracks();
-      if (!this.running) return track.stop(); // the call ended while the browser was asking
+      const [track] = lane === 'mic' ? stream.getAudioTracks() : stream.getVideoTracks();
+      if (!this.running) return stream.getTracks().forEach((x) => x.stop()); // the call ended while the browser was asking
       track.onended = () => { if (this.tracks[lane] === track) this.setTrack(lane, null); }; // "Stop sharing" in the browser bar
       await this.setTrack(lane, track);
+      if (lane === 'screen') await this.shareSound(stream.getAudioTracks()[0]);
     } catch (err) {
       const why = {
         NotAllowedError: 'Permission was not given, so nothing was shared.',
@@ -338,7 +349,17 @@ export class Call {
     }
   }
 
+  // The sound of a shared video. The person ticks a box for it in the browser's
+  // own window, so when it is missing we say where that box is.
+  async shareSound(track) {
+    if (!track) return this.addChat('Your screen is shared without sound. For sound, share again and switch on the audio option in the window that opens. A Chrome tab works on every computer.', 'notice');
+    track.contentHint = 'music'; // keep music and film sound as they are, not tuned for speech
+    track.onended = () => { if (this.tracks.sound === track) this.setTrack('sound', null); };
+    await this.setTrack('sound', track);
+  }
+
   async setTrack(lane, track) {
+    if (lane === 'screen' && this.tracks.sound) await this.setTrack('sound', null);
     this.tracks[lane]?.stop();
     this.tracks[lane] = track;
     const sender = this.pc?.getTransceivers()[LANES.indexOf(lane)]?.sender;
@@ -355,7 +376,7 @@ export class Call {
   // ---------------- drawing ----------------
   paint() {
     const words = { mic: ['Unmute', 'Mute'], cam: ['Start video', 'Stop video'], screen: ['Share', 'Stop'] };
-    for (const lane of LANES) {
+    for (const lane of BUTTONS) {
       const on = !!this.tracks[lane];
       const b = $(`btn-${lane}`);
       b.classList.toggle('off', !on && lane !== 'screen');
@@ -365,6 +386,7 @@ export class Call {
     }
     if (this.tracks.mic) $('mic-hint').hidden = true;
     $('sharing').hidden = !this.tracks.screen;
+    $('sharing-text').textContent = this.tracks.sound ? 'You are sharing your screen with sound' : 'You are sharing your screen';
     if (!this.tracks.cam && $('tile-self').classList.contains('max')) this.maximize(null);
     $('tile-self').hidden = !this.tracks.cam;
     $('local-cam').srcObject = this.tracks.cam ? new MediaStream([this.tracks.cam]) : null;
@@ -620,7 +642,7 @@ const VIEW = `
       <details id="more" hidden><summary aria-label="More">⋮</summary><div><p id="cc-state" hidden></p><button type="button" id="btn-cc"></button><button type="button" id="btn-block" hidden>Block this person</button></div></details>
       <span id="call-time"></span>
     </div>
-    <p id="sharing" hidden>You are sharing your screen <button type="button" id="stop-sharing">Stop sharing</button></p>
+    <p id="sharing" hidden><span id="sharing-text"></span><button type="button" id="stop-sharing">Stop sharing</button></p>
     <div id="esc-bar" hidden><span id="esc-text" role="status"></span><button type="button" id="esc-more">Details</button><button type="button" id="esc-go">Hand over</button></div>
     <div id="line-bar" hidden><span id="line-text" role="status"></span><button type="button" id="line-hold">Hold for me</button></div>
     <div id="lang-bar" hidden><span id="lang-text" role="status"></span><button type="button" id="lang-go">Translate</button></div>
@@ -639,6 +661,7 @@ const VIEW = `
       </div>
     </div>
     <audio id="remote-audio" autoplay></audio>
+    <audio id="remote-sound" autoplay></audio>
     <div class="float">
       <div id="captions" translate="no"><p id="cap-them" hidden><b></b><span></span></p><p id="cap-me" hidden><b></b><span></span></p></div>
       <button type="button" id="btn-unmute" hidden>${icon('sound')} Tap to hear them</button>

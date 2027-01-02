@@ -195,6 +195,16 @@ During a call, what both people say appears as text, with the right name, on scr
 - Each voice is written down in the language that person chose in the language menu.
 - It is free, but the sound goes to Google or Microsoft to be turned into text.
 
+## Sharing a screen or a video with sound
+
+Press **Share** and choose what to show. To let the other person hear it too, switch on the audio option in the window the browser opens. The bar at the top then says "You are sharing your screen with sound".
+
+- **A Chrome tab** has sound on every computer. This is the best way to play a recorded video: drag the file into a new tab and share that tab.
+- **The entire screen** has sound in Chrome and Edge on Windows, and on a Mac with macOS 14.2 and Chrome 141 or newer.
+- **Firefox and Safari** share the picture only.
+
+If the other person hears their own voice come back, share the tab instead of the entire screen. Phones can watch and listen, but cannot share their screen.
+
 ## Follow-ups: keep me posted, schedule a call
 
 Some problems take longer than one call. When you end a call, choose **It needs more time**. The customer's screen then offers two things. It also appears after other calls, and when nobody could answer. Leaving an email is always their choice.
@@ -253,7 +263,7 @@ It uses the admin PIN and only opens on the laptop or its Wi-Fi.
 - **Availability is never guessed.** "A person is available now" means someone is connected, set to available, and not busy. If the button cannot reach the server, it shows no status at all.
 - **A Wi-Fi blink is not an absence.** If staff just dropped, the server waits 8 seconds before deciding nobody is there.
 - **The call is direct.** Voice and video go browser to browser over WebRTC (or through a TURN relay if you set one). The server only introduces the two sides, so a call continues even while the server restarts.
-- **No call collisions.** Staff always offer and customers always answer. Three empty lanes (mic, camera, screen) are agreed at the start, and `replaceTrack()` fills them later.
+- **No call collisions.** Staff always offer and customers always answer. Four empty lanes (mic, camera, screen, screen sound) are agreed at the start, and `replaceTrack()` fills them later.
 - **Two specialists press Join together.** The same trick as Accept: one `UPDATE ... WHERE state = 'open'`, so only one can win.
 - **Phone alerts use web push.** Each browser gives us a private delivery address run by Apple, Google or Mozilla. The message is encrypted so only that phone can read it, and it holds only the topic, because alerts show on a locked screen. If the app was removed, the service says so and we forget that phone.
 - **A phone is not a person.** When only phones can be reached, customers read "we can alert someone on their phone", not "a person is available now".

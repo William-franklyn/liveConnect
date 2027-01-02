@@ -506,5 +506,7 @@
  "News about your request": "Habari kuhusu ombi lako",
  "Did it work? Tell us here, or talk to us again:": "Je, imefanya kazi? Tuambie hapa, au zungumza nasi tena:",
  "{name} is ready for your call": "{name} yuko tayari kwa simu yako",
- "Open this link to start. You do not need an app:": "Fungua kiungo hiki kuanza. Huhitaji programu:"
+ "Open this link to start. You do not need an app:": "Fungua kiungo hiki kuanza. Huhitaji programu:",
+ "You are sharing your screen with sound": "Unashiriki skrini yako pamoja na sauti",
+ "Your screen is shared without sound. For sound, share again and switch on the audio option in the window that opens. A Chrome tab works on every computer.": "Skrini yako inashirikiwa bila sauti. Ili kuwe na sauti, shiriki tena na uwashe chaguo la sauti kwenye dirisha linalofunguka. Kichupo cha Chrome hufanya kazi kwenye kila kompyuta."
 }

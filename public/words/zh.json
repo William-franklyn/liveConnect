@@ -506,5 +506,7 @@
  "News about your request": "关于您请求的消息",
  "Did it work? Tell us here, or talk to us again:": "解决了吗？请在这里告诉我们，或再次与我们通话：",
  "{name} is ready for your call": "{name}已准备好与您通话",
- "Open this link to start. You do not need an app:": "打开此链接即可开始，无需安装应用："
+ "Open this link to start. You do not need an app:": "打开此链接即可开始，无需安装应用：",
+ "You are sharing your screen with sound": "您正在共享屏幕和声音",
+ "Your screen is shared without sound. For sound, share again and switch on the audio option in the window that opens. A Chrome tab works on every computer.": "您的屏幕共享没有声音。如需声音，请重新共享，并在打开的窗口中开启音频选项。共享 Chrome 标签页在任何电脑上都可以带声音。"
 }
