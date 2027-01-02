@@ -21,6 +21,12 @@
     <h1 id="signin-title">Staff sign in</h1>
     <p id="signin-text" role="status">Enter the admin PIN.</p>
     <form id="signin-form"><input id="pin" type="password" inputmode="numeric" maxlength="4" autocomplete="off" aria-label="Admin PIN"><button class="primary wide">Continue</button></form>
+    <form id="login-form" hidden>
+      <label>Email<input id="login-email" type="email" maxlength="120" autocomplete="username" required></label>
+      <label>Password<input id="login-password" type="password" maxlength="200" autocomplete="current-password" required></label>
+      <button class="primary wide">Sign in</button>
+      <button type="button" id="forgot" class="wide" hidden>I forgot my password</button>
+    </form>
     <form id="setup" hidden>
       <select id="company-language" class="lang" translate="no" aria-label="Company language"></select>
       <label class="tick"><input type="checkbox" id="company-guests"><span>Customers from many countries: open their page in the language of their own phone.</span></label>
@@ -45,10 +51,12 @@
       </div>
     </form>
     <div id="who" hidden></div>
-    <p id="staff-terms" class="fine">Calls can have live captions: speech is turned into text by Google or Microsoft and deleted when the session ends. By signing in you agree to that.</p>
+    <p id="staff-terms" class="fine">Calls can have live captions: speech is turned into text by Google or Microsoft. The chat and the captions are saved as text for up to 12 months. By signing in you agree to that.</p>
     <button id="to-people" class="wide" hidden>People and roles</button>
     <button id="to-setup" class="wide" hidden>Company language</button>
+    <a id="to-manage" class="button wide" href="/manage" hidden>Create your owner account</a>
     <a id="to-activity" class="button wide" href="/activity" hidden>See all activity</a>
+    <a id="to-insights" class="button wide" href="/insights" hidden>Conversations and insights</a>
     <ol id="install" hidden>
       <li>Tap the Share button. On newer iPhones, tap the three dots first.</li>
       <li>Choose Add to Home Screen, then Add.</li>
@@ -76,7 +84,7 @@
 
   <div id="board" hidden>
     <header class="bar">
-      <img src="/logo.svg" alt="" width="30" height="30"><strong id="org" translate="no"></strong><select data-language class="lang" aria-label="Language"></select>
+      <img src="/logo.svg" alt="" width="30" height="30"><strong id="org" translate="no"></strong><select data-language class="lang" aria-label="Language"></select><a id="manage-link" class="button bar-link" href="/manage" hidden>Manage</a>
       <button id="switch" class="chip" title="Switch person"><b id="me-initials" aria-hidden="true"></b><span><span id="me" translate="no"></span><small id="me-role"></small></span></button>
     </header>
     <p id="link-lost" class="strip" hidden>Connection lost. You will not receive requests until it is back.</p>

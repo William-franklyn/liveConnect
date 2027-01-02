@@ -29,6 +29,45 @@ if (fromLink) {
   history.replaceState(null, '', location.pathname);
 }
 
+// With real accounts everyone signs in with their own email and password. The
+// browser keeps a cookie that scripts cannot read. Without them: the demo PIN.
+let account = { managed: false, me: null };
+async function ask(path, body = {}) {
+  const res = await fetch(path, { method: 'POST', body: JSON.stringify(body) });
+  const answer = await readJson(res);
+  if (!res.ok) throw new Error(answer.error);
+  return answer;
+}
+function showLogin(quiet = true) {
+  $('signin').hidden = false;
+  $('login-form').hidden = false;
+  $('forgot').hidden = !account.email;
+  $('signin-form').hidden = true;
+  if (quiet) $('signin-text').textContent = '';
+}
+$('login-form').onsubmit = async (e) => {
+  e.preventDefault();
+  try {
+    await ask('/api/login', { email: $('login-email').value, password: $('login-password').value });
+    location.reload();
+  } catch (err) {
+    $('login-password').value = '';
+    problem(err);
+  }
+};
+$('forgot').onclick = async () => {
+  if (!$('login-email').reportValidity()) return;
+  try {
+    await ask('/api/forgot', { email: $('login-email').value });
+    $('signin-text').textContent = 'If that address has an account, a link is on its way to it.';
+  } catch (err) { problem(err); }
+};
+async function signOut() {
+  if (!confirm(t('Sign out?'))) return;
+  await ask('/api/logout').catch(() => {});
+  location.reload();
+}
+
 let pin = '';
 let team = [];
 let companyChosen = false;
@@ -63,7 +102,7 @@ $('signin-form').onsubmit = async (e) => {
   }
 };
 
-const MENU = ['who', 'new-form', 'to-activity', 'to-setup', 'to-people'];
+const MENU = ['who', 'new-form', 'to-activity', 'to-insights', 'to-manage', 'to-setup', 'to-people'];
 function showTeam() {
   $('signin-title').textContent = 'Who are you today?';
   $('signin-text').textContent = '';
@@ -179,6 +218,7 @@ $('new-form').onsubmit = async (e) => {
 };
 $('pin').oninput = () => { if ($('pin').value.length === 4) $('signin-form').requestSubmit(); };
 $('switch').onclick = () => {
+  if (!isApp && account.managed && !invited) return signOut();
   if (isApp && !confirm(t('Disconnect this phone? It will stop receiving alerts.'))) return;
   if (isApp) { link.send({ type: 'phone_remove' }); localStorage.removeItem('phone'); }
   sessionStorage.removeItem('login');
@@ -205,7 +245,7 @@ function signIn(login) {
       $('signin').hidden = false;
       $('signin-text').textContent = code === 4001 ? 'Your dashboard was opened on another screen.' : 'That sign-in was not accepted.';
       $('signin-title').textContent = 'Staff sign in';
-      $('signin-form').hidden = false;
+      if (account.managed) { showLogin(false); if (code !== 4001) $('signin-text').textContent = 'You are signed out.'; } else $('signin-form').hidden = false;
       MENU.forEach((id) => ($(id).hidden = true));
       sessionStorage.removeItem('login');
     },
@@ -804,7 +844,7 @@ $('alerts-test').onclick = () => {
 
 function appSignIn(title, text) {
   $('page').hidden = $('signin').hidden = false;
-  $('board').hidden = $('signin-form').hidden = $('who').hidden = $('new-form').hidden = $('to-activity').hidden = true;
+  $('board').hidden = $('signin-form').hidden = $('who').hidden = $('new-form').hidden = $('to-activity').hidden = $('to-insights').hidden = true;
   $('signin-title').textContent = title;
   $('signin-text').textContent = text;
   // "standalone" exists only on iPhone and iPad. false = still inside Safari.
@@ -848,8 +888,11 @@ document.addEventListener('visibilitychange', () => {
 
 if (isApp) navigator.serviceWorker?.register('/sw.js').catch(() => {});
 await ready;
+if (!isApp && location.pathname !== '/join') account = await ask('/api/me').catch(() => account);
+$('manage-link').hidden = !['owner', 'manager'].includes(account.me?.access);
 const saved = isApp ? (localStorage.getItem('phone') ? { staffKey: localStorage.getItem('phone') } : null) : JSON.parse(sessionStorage.getItem('login') || 'null');
-if (saved) signIn(saved);
+if (account.managed && !saved?.invite) account.me ? signIn({ me: true }) : showLogin();
+else if (saved) signIn(saved);
 else if (isApp) startApp();
 else if (location.pathname === '/join') showJoin({ state: 'over' });
 else $('signin').hidden = false;

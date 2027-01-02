@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#ffffff">
+<title>Insights</title>
+<link rel="preload" href="/fonts/onest-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="icon" href="/logo.svg">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<div class="staff">
+  <main id="signin" class="center" hidden>
+    <img src="/logo.svg" alt="" width="48" height="48">
+    <h1>Insights</h1>
+    <p id="signin-text" role="status">Enter the admin PIN.</p>
+    <form id="pin-form"><input id="pin" type="password" inputmode="numeric" maxlength="4" autocomplete="off" aria-label="Admin PIN"><button class="primary wide">Continue</button></form>
+  </main>
+  <div id="report" hidden>
+    <header class="bar"><img src="/logo.svg" alt="" width="30" height="30"><strong>Insights</strong><select data-language class="lang" aria-label="Language"></select><a id="manage-link" href="/manage" class="button bar-link" hidden>Manage</a><a href="/activity" class="button bar-link">Activity</a><a href="/admin" class="button">Staff page</a></header>
+    <p id="example-note" class="strip" hidden>Example: a made-up hotel, not your data. <button type="button" id="example-off">Show my own</button></p>
+    <p id="lost" class="strip" hidden>Not updating. liveConnect cannot be reached.</p>
+    <main class="insights">
+      <section class="full">
+        <div id="choose"><select id="period" class="lang" aria-label="Period"></select><button type="button" id="example-on">See an example</button></div>
+        <dl id="totals"></dl>
+      </section>
+      <section class="full">
+        <h2>Worth knowing</h2>
+        <p class="fine">Patterns in your conversations that happen more often than you would expect by accident. Press one to read them.</p>
+        <ol id="patterns" class="cards"></ol>
+      </section>
+      <section class="full" id="ai-box">
+        <div class="head"><div><h2>What the AI noticed</h2><p id="ai-state" class="fine" role="status"></p></div><button type="button" id="ai-run" class="primary" hidden></button></div>
+        <ol id="story" class="cards"></ol>
+        <div id="wishes-box" hidden><h3>What customers wished for</h3><ul id="wishes"></ul></div>
+      </section>
+      <section class="full"><h2>Conversations per day</h2><div id="days" class="columns"></div><div id="days-axis" class="axis"></div></section>
+      <section><h2>When people ask</h2><div class="scroll"><table id="grid"></table></div></section>
+      <section><h2>What people mention</h2><ul id="mentions" class="bars"></ul></section>
+      <section><h2>Topics they chose</h2><ul id="topics" class="bars"></ul><p class="fine legend"><i></i>Not solved or not answered</p></section>
+      <section id="feelings-box" hidden><h2>How customers felt</h2><ul id="feelings" class="bars"></ul></section>
+      <section class="full" id="list-box">
+        <h2>All conversations</h2>
+        <form id="find-form"><input id="find" type="search" maxlength="80" placeholder="Search what was said" aria-label="Search what was said"><input id="on-date" type="date" aria-label="Date"><select id="on-part" class="lang" aria-label="Part of the day"></select></form>
+        <p id="filter" hidden><span id="filter-text"></span><button type="button" id="filter-off">Show all</button></p>
+        <ol id="list" class="rows"></ol>
+        <button type="button" id="more-rows" hidden>Show more</button>
+      </section>
+    </main>
+  </div>
+</div>
+<dialog id="talk">
+  <h2 id="talk-title"></h2>
+  <p id="talk-when"></p>
+  <p id="talk-form" translate="no"></p>
+  <div id="talk-lines"></div>
+  <form method="dialog"><button class="primary">Close</button><button type="button" id="talk-remove">Delete this conversation</button></form>
+</dialog>
+<div id="tip" role="status" hidden></div>
+<script src="/backdrop.js" type="module"></script>
+<script src="/insights.js" type="module"></script>
+</body>
+</html>

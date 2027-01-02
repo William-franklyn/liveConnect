@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#ffffff">
+<title>Choose your password</title>
+<link rel="preload" href="/fonts/onest-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="icon" href="/logo.svg">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<div class="staff">
+  <main id="signin" class="center">
+    <select data-language class="lang" aria-label="Language"></select>
+    <img src="/logo.svg" alt="" width="48" height="48">
+    <h1 id="title">Choose your password</h1>
+    <p id="text" role="status"></p>
+    <form id="form" hidden>
+      <input id="email" type="email" autocomplete="username" readonly hidden>
+      <label>Password<input id="password" type="password" maxlength="200" autocomplete="new-password" required></label>
+      <label>The same password again<input id="again" type="password" maxlength="200" autocomplete="new-password" required></label>
+      <p class="fine">At least 10 characters. Three or four words in a row are strong and easy to remember.</p>
+      <button class="primary wide">Save and sign in</button>
+    </form>
+    <a id="home" class="button wide" href="/admin" hidden>Go to sign in</a>
+  </main>
+</div>
+<script src="/backdrop.js" type="module"></script>
+<script src="/welcome.js" type="module"></script>
+</body>
+</html>

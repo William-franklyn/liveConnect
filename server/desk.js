@@ -23,6 +23,9 @@ export const cleanLanguage = (code) => (/^[a-z]{2}(-[A-Z][a-z]{3})?$/.test(code)
 // These people are managed on the admin page, not in the settings file.
 const byHand = (id) => id.startsWith('new-') || id.startsWith('ask-');
 const DAY = 24 * 60 * 60_000;
+// Conversations are only saved for customers who agreed to this version of the
+// terms or a newer one. Before it, the terms promised to delete them.
+const SAVES_FROM = '2026-12-31';
 const clip = (v, max) => maskCards(String(v ?? '').replace(/\s+/g, ' ').trim()).slice(0, max);
 
 export class Desk {
@@ -32,6 +35,7 @@ export class Desk {
     this.isOnline = isOnline; // (staffId) => is their dashboard connected right now?
     this.mayReturn = mayReturn; // () => did someone drop a moment ago, so they may be right back?
     this.onChange = onChange;
+    this.managed = () => false; // does this company have real accounts? accounts.js answers this
   }
 
   get last() { return this.org.steps.length - 1; }
@@ -59,13 +63,14 @@ export class Desk {
   staffByKey(key) {
     const phone = this.db.prepare('SELECT staff_id FROM phones WHERE org_id = ? AND key_hash = ?').get(this.org.id, hash(key));
     if (phone) return this.staff(phone.staff_id);
+    if (this.managed()) return undefined; // the old private links end when real accounts begin
     return this.db.prepare('SELECT * FROM staff WHERE org_id = ? AND key_hash = ? AND active = 1').get(this.org.id, hash(key));
   }
   // ---------------- people ----------------
   // Everyone who can sign in: from the settings file, plus names added by hand.
   team() {
     return this.db.prepare('SELECT id, name, step, job AS role, email FROM staff WHERE org_id = ? AND active = 1 AND step < ? ORDER BY step, rowid').all(this.org.id, BY_LINK)
-      .map((s) => ({ id: s.id, name: s.name, step: this.stepName(s), stepNumber: s.step, role: s.role, email: s.email, added: byHand(s.id) }));
+      .map((s) => ({ id: s.id, name: s.name, step: this.stepName(s), stepNumber: s.step, role: s.role, email: s.email, added: byHand(s.id) || this.managed() }));
   }
   stepName(s) { return s.step === ON_ASK ? 'Only when a colleague asks' : this.org.steps[s.step]?.name || ''; }
   // Returns the id to sign in with. A name that exists already is that person.
@@ -90,7 +95,7 @@ export class Desk {
     if (!s || s.step === BY_LINK) return;
     if (email && !isEmail(email)) throw new Error('That email address does not look right.');
     this.db.prepare('UPDATE staff SET job = ?, email = ? WHERE org_id = ? AND id = ?').run(clip(role, 40), email, this.org.id, s.id);
-    if (byHand(s.id)) {
+    if (byHand(s.id) || this.managed()) {
       const clean = clip(name, 30);
       if (!clean) throw new Error('Type a name first.');
       if (this.team().some((p) => p.id !== s.id && p.name.toLowerCase() === clean.toLowerCase())) throw new Error('Someone with that name is already in the list.');
@@ -101,10 +106,10 @@ export class Desk {
   }
   // Only people managed on the admin page. The others belong to the settings file.
   removePerson(id) {
-    if (!byHand(String(id)) || !this.staff(id)) return;
+    if (!(byHand(String(id)) || this.managed()) || !this.staff(id)) return;
     if (this.assignment(id)) throw new Error('This person is with a customer right now.');
     this.stopHelping(id);
-    this.db.prepare("UPDATE staff SET active = 0, status = 'away' WHERE org_id = ? AND id = ?").run(this.org.id, id);
+    this.db.prepare("UPDATE staff SET active = 0, status = 'away', access = 'staff', password = NULL WHERE org_id = ? AND id = ?").run(this.org.id, id);
     this.db.prepare('DELETE FROM phones WHERE org_id = ? AND staff_id = ?').run(this.org.id, id);
     this.setPhoto(id, null);
     for (const r of this.line(id)) this.unhold(r.id, id);
@@ -324,8 +329,23 @@ export class Desk {
   unblock(id) {
     if (this.db.prepare('DELETE FROM blocks WHERE id = ? AND org_id = ?').run(String(id), this.org.id).changes) this.log('customer.unblocked', { detail: String(id) });
   }
-  // The terms promise 90 days, so keep that promise without anyone remembering.
-  forgetAddresses(now = Date.now()) {
+  // Saves one message, if this customer agreed to terms that say so. Returns its number.
+  keep(req, { by, name, text, spoken = false }, now = Date.now()) {
+    if (!(req.agreed_terms >= SAVES_FROM)) return null;
+    return Number(this.db.prepare('INSERT INTO messages (org_id, request_id, at, by_staff, name, text, spoken) VALUES (?, ?, ?, ?, ?, ?, ?)').run(this.org.id, req.id, now, by, name, text, Number(spoken)).lastInsertRowid);
+  }
+  keepTranslation(row, text) {
+    if (row) this.db.prepare('UPDATE messages SET translation = ? WHERE id = ?').run(text, row);
+  }
+  // The terms promise 90 days for addresses and 12 months for conversations, so
+  // keep that promise without anyone remembering.
+  forgetOld(now = Date.now()) {
+    const year = now - 365 * DAY;
+    this.db.prepare('DELETE FROM messages WHERE at < ?').run(year);
+    this.db.prepare('DELETE FROM audit WHERE at < ?').run(year);
+    this.db.prepare("UPDATE audit SET ip = '' WHERE at < ?").run(now - 90 * DAY);
+    this.db.prepare("DELETE FROM ai_notes WHERE at < ? OR about IN (SELECT id FROM requests WHERE created_at < ?)").run(year, year);
+    this.db.prepare("UPDATE requests SET customer_name = 'Customer', description = '', booking_ref = '' WHERE created_at < ? AND ended_at IS NOT NULL").run(year);
     this.db.prepare('UPDATE requests SET ip = NULL, device = NULL WHERE created_at < ? AND (ip IS NOT NULL OR device IS NOT NULL)').run(now - 90 * DAY);
     this.db.prepare('DELETE FROM blocks WHERE expires_at < ?').run(now);
   }

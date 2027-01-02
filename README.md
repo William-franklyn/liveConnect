@@ -98,7 +98,7 @@ npm install
 npm start
 ```
 
-1. Open the **ADMIN** link from the terminal. The PIN is `0000`. Choose a name and switch on **available**.
+1. Open the **ADMIN** link from the terminal. The PIN is `0000` until you create your owner account. Choose a name and switch on **available**.
 2. Scan the QR code with your phone and ask for help.
 3. Press **Accept** on the laptop. You are connected.
 
@@ -156,7 +156,8 @@ Made with plain JavaScript, Node.js, WebSockets, WebRTC, Web Push and SQLite. No
 ## Privacy
 
 - Customers agree to short, plain terms before they can ask for help. Every request saves which version.
-- No sound or video is saved. Chat and captions are deleted when the session ends.
+- No sound or video is saved. The chat and the captions are saved as text for 12 months and then deleted automatically, together with the name and what was typed in the form. The terms say so. Only customers who agreed to those terms are saved, never earlier ones.
+- Saved conversations are for managers and owners. Opening one is written in the log. An owner can delete any single one.
 - For live captions, the browser sends the sound to Google (Chrome) or Microsoft (Edge). Anyone in the call can switch captions off, and staff cannot undo a customer's choice.
 - Mic, camera and screen stay off until each person turns them on.
 - Staff see only the topic and the waiting time until they accept.
@@ -164,12 +165,13 @@ Made with plain JavaScript, Node.js, WebSockets, WebRTC, Web Push and SQLite. No
 - Anything that looks like a card number is hidden.
 - An email address for a follow-up is optional, used only for that, and deleted 30 days after it is closed.
 - To stop abuse, the customer's internet address and a random cookie are saved for 90 days, then deleted automatically. The terms say so.
-- The database keeps the name, topic, description and order number the customer typed, plus the history of rings.
+- The database also keeps the history of rings, without names or messages.
 
 ## Limits
 
-- The admin PIN is `0000` and everyone can read it here. It is refused from the internet, but real staff accounts must replace it before real use.
-- Customer identity is not checked, and stored requests are not deleted automatically yet.
+- The demo PIN is `0000` and everyone can read it here. Create your owner account on `/manage` before real use: the PIN then stops working and everyone signs in with their own password. Passwords are stored only as a slow hash (scrypt).
+- There is no two-step sign-in yet, and no outside security review has been done.
+- Customer identity is not checked.
 - One server runs one company at a time.
 - The terms are a plain-language draft, not checked by a lawyer in any language.
 - Live translation needs one person on a computer with Chrome 138 or newer, or Edge. It can make mistakes.

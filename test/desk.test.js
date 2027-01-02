@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { once } from 'node:events';
+import { spawnSync } from 'node:child_process';
 import WebSocket from 'ws';
 import { createApp } from '../server/app.js';
 import { openDb, syncStaff, checkOrg, everyone, hash } from '../server/db.js';
@@ -13,6 +14,8 @@ import { maskCards, clientIp, pinOk } from '../server/safety.js';
 import { findTailscale } from '../server/tailscale.js';
 import { linkState } from '../server/reach.js';
 import { activity } from '../server/activity.js';
+import { chance, clockFor, conversation, insights, mentions, removeConversation, saveNote, saveStory } from '../server/insights.js';
+import { exampleDb } from '../server/example.js';
 import { cleanSubscription } from '../server/push.js';
 import { summarize } from '../server/report.js';
 import { createNotifier, emailText, laterText, slackMessage } from '../server/notify.js';
@@ -953,7 +956,7 @@ test('block: a whole connection for one hour, only someone you are talking to, a
   assert.equal(desk.isBlocked({ ip: '1.1.1.1', device: 'phone-b' }, t + 3_601_000), false);
   assert.equal(desk.isBlocked({ ip: '2.2.2.2', device: 'phone-a' }, t + 3_601_000), true);
   assert.equal(desk.isBlocked({ ip: '2.2.2.2' }, t), false, 'no cookie and no address match is not a block');
-  desk.forgetAddresses(t + 91 * 86_400_000);
+  desk.forgetOld(t + 91 * 86_400_000);
   assert.deepEqual([desk.request(id).ip, desk.request(id).device], [null, null]);
 });
 
@@ -1039,7 +1042,8 @@ test('people: added once with a role, edited, removed, and only the listed ones 
   const { base, app } = await start(t, { org: helpers });
   const admin = async (body) => (await fetch(`http://${base}/api/admin`, { method: 'POST', body: JSON.stringify({ pin: '0000', ...body }) })).json();
   const { id, staff } = await admin({ add: { name: 'Eva', step: 999, role: 'Engineer', email: 'eva@example.test' } });
-  assert.deepEqual(staff.find((s) => s.id === id), { id, name: 'Eva', step: 'Only when a colleague asks', stepNumber: 999, role: 'Engineer', email: 'eva@example.test', added: true });
+  const { name, step, stepNumber, role, email, added } = staff.find((s) => s.id === id);
+  assert.deepEqual([name, step, stepNumber, role, email, added], ['Eva', 'Only when a colleague asks', 999, 'Engineer', 'eva@example.test', true]);
   for (const email of ['a@b,c@d', 'x', 'a@b\nBcc: z@z']) assert.ok((await admin({ edit: { id, name: 'Eva', step: 999, email } })).error, email);
   assert.equal((await admin({ edit: { id, name: 'Eva K', step: 0, role: 'Lead' } })).staff.find((s) => s.id === id).step, 'Main');
   // Someone from the settings file keeps their name, but can get a role.
@@ -1266,4 +1270,322 @@ test('follow-up emails: in the customer\'s language and time zone, the note unto
   assert.match(booked.text, /lunes, 4 de enero[\s\S]*9:00[\s\S]*https:\/\/l\.test\/x[\s\S]*Amina, Hotel$/);
   assert.match(laterText({ ...m, kind: 'news' }).text, /^Send\n/);
   assert.equal(laterText({ ...m, kind: 'call', language: 'ja' }).subject, 'Amina is ready for your call');
+});
+
+// ---------------- saved conversations and insights ----------------
+test('conversations: saved only under terms that say so, and gone after 12 months', () => {
+  const { db, desk } = rules();
+  const said = { by: null, name: null, text: 'my towel is wet' };
+  const old = desk.create({ ...ask, agreed: '2026-12-30c' }).id, fresh = desk.create({ ...ask, agreed: '2026-12-31' }).id;
+  assert.equal(desk.keep(desk.request(old), said), null, 'the old terms promised to delete it');
+  assert.equal(desk.keep(desk.request(desk.create(ask).id), said), null, 'no terms, nothing saved');
+  const row = desk.keep(desk.request(fresh), said);
+  desk.keepTranslation(row, 'havlum islak');
+  saveNote(db, org, { id: fresh, theme: 'Towels', feeling: 'furious' });
+  assert.deepEqual([conversation(db, org, fresh).lines[0].translation, insights(db, org).conversations.find((c) => c.id === fresh).note.feeling], ['havlum islak', 'calm']);
+  desk.accept(fresh, 'desk1'); desk.finish(fresh, { by: 'staff' });
+  desk.forgetOld(Date.now() + 364 * 86_400_000);
+  assert.equal(conversation(db, org, fresh).lines.length, 1);
+  desk.forgetOld(Date.now() + 366 * 86_400_000);
+  const after = conversation(db, org, fresh);
+  assert.deepEqual([after.lines.length, after.customer, after.description, db.prepare('SELECT COUNT(*) n FROM ai_notes').get().n], [0, 'Customer', '', 0]);
+});
+
+test('conversations: chat is saved during a call, card numbers are not, and one can be deleted', async (t) => {
+  const { base, app, staff, socket } = await start(t);
+  const a = await staff('desk1');
+  const { terms } = await (await fetch(`http://${base}/api/config`)).json();
+  const { id, token } = await (await fetch(`http://${base}/api/requests`, { method: 'POST', body: JSON.stringify({ ...ask, agreed: terms }) })).json();
+  const c = await socket({ requestToken: token });
+  a.tell({ type: 'accept', id });
+  await c.until((m) => m.state === 'accepted');
+  c.tell({ type: 'chat', text: 'charge 4242 4242 4242 4242 please' });
+  await a.until((m) => m.type === 'chat');
+  const go = (extra = {}, headers = {}) => fetch(`http://${base}/api/insights`, { method: 'POST', headers, body: JSON.stringify({ pin: '0000', zone: 'Asia/Makassar', ...extra }) });
+  assert.equal((await go({ pin: '1' })).status, 403);
+  assert.equal((await go({}, { 'x-forwarded-for': '1.2.3.4' })).status, 403);
+  assert.match((await (await go({ open: id })).json()).lines[0].text, /^charge \[card number removed\] please$/);
+  assert.equal((await (await go({ find: 'CHARGE' })).json()).conversations.length, 1);
+  assert.equal((await (await go({ find: 'nothing like it' })).json()).conversations.length, 0);
+  assert.ok((await (await go({ example: true })).json()).patterns.length);
+  assert.equal((await (await go()).json()).totals.all, 1, 'the example never mixes with real data');
+  await go({ remove: id });
+  assert.deepEqual((await (await go({ open: id })).json()).lines, []);
+  assert.equal(app.desk.request(id).description, '');
+});
+
+test('insights: dates and times follow the owner\'s clock', () => {
+  const at = Date.parse('2026-12-31T23:30:00Z');
+  assert.deepEqual(clockFor('UTC')(at), { date: '2026-12-31', weekday: 3, part: 4 });
+  assert.deepEqual(clockFor('Asia/Makassar')(at), { date: '2027-01-01', weekday: 4, part: 0 });
+  assert.deepEqual(clockFor('nonsense')(at).date, '2026-12-31');
+});
+
+test('insights: words are grouped, small words are ignored, and chance is computed right', () => {
+  const list = ['No hot water!', 'the HOT water is gone', 'hot water, again. Towels', 'a towel please', 'towels'].map((theirs, id) => ({ id, theirs }));
+  assert.deepEqual(mentions(list).map((m) => [m.name, m.ids.size]), [['hot water', 3], ['towel', 3]]);
+  assert.ok(Math.abs(chance(10, 5, 5, 5) - 1 / 252) < 1e-9);
+  assert.equal(chance(10, 5, 5, 0).toFixed(6), '1.000000');
+});
+
+test('insights: finds what is hidden in the example, and stays quiet on noise', () => {
+  const now = Date.parse('2026-12-31T06:00:00Z');
+  const { db, org: hotelOrg } = exampleDb({ language: 'en' }, 'UTC', now);
+  const r = insights(db, hotelOrg, { now });
+  const has = (test) => r.patterns.some(test);
+  assert.ok(has((p) => p.name === 'hot water' && p.b === 'weekday' && p.value === 0), 'Monday mornings');
+  assert.ok(has((p) => p.type === 'noTopic' && p.name === 'cooking class'));
+  assert.ok(has((p) => p.type === 'rising' && p.was === 0));
+  assert.ok(has((p) => p.a === 'missed' && p.b === 'part' && p.value === 4), 'nights');
+  for (const p of r.patterns) assert.ok(p.ids.length === p.n && p.ids.every((id) => r.conversations.some((c) => c.id === id)), 'every number leads to real conversations');
+
+  // 40 months in which nothing is going on: words and times are random.
+  let seed = 1, wrong = 0;
+  const random = (n) => Math.floor(((seed = (seed * 48271) % 2147483647) / 2147483647) * n);
+  for (let round = 0; round < 40; round++) {
+    const quiet = rules();
+    for (let i = 0; i < 80; i++) {
+      const { id } = quiet.desk.create({ category: ['room', 'other', 'transport'][random(3)], description: ['pillow', 'wifi', 'parking', 'breakfast', 'elevator'][random(5)] }, now - random(29 * 86_400_000));
+      quiet.db.prepare("UPDATE requests SET state = 'completed', resolved = ?, ended_at = created_at WHERE id = ?").run(random(2), id);
+    }
+    wrong += insights(quiet.db, org, { now }).patterns.filter((p) => p.type === 'together').length;
+  }
+  assert.ok(wrong <= 12, `${wrong} false patterns in 40 quiet months`);
+});
+
+test('insights: an AI finding needs at least two conversations behind it', () => {
+  const { db } = rules();
+  saveStory(db, org, { period: '30', items: [{ title: 'Alone', ids: ['a'] }, { title: 'Real', why: 'x', action: 'y', ids: ['a', 'b'] }] });
+  saveStory(db, org, { period: '../x', items: [{ title: 'Bad', ids: ['a', 'b'] }] });
+  assert.deepEqual(insights(db, org).story.items.map((i) => i.title), ['Real']);
+  removeConversation(db, org, 'a');
+  assert.equal(insights(db, org).story, null, 'it may quote the deleted one');
+});
+
+// ---------------- accounts, roles, log, backups ----------------
+// A company with an owner (Ola), a manager (Mia) and a staff member (Sam).
+async function company(t, opts = {}) {
+  const s = await start(t, opts);
+  s.app.setCustomerUrl('https://live.test/help');
+  const call = async (path, body, cookie = '', headers = {}) => {
+    const r = await fetch(`http://${s.base}${path}`, { method: body ? 'POST' : 'GET', headers: { cookie, ...headers }, body: body && JSON.stringify(body) });
+    const text = await r.text();
+    return { status: r.status, cookie: (r.headers.get('set-cookie') || '').split(';')[0], raw: r.headers.get('set-cookie') || '', text, ...(text.startsWith('{') ? JSON.parse(text) : {}) };
+  };
+  const owner = await call('/api/owner', { name: 'Ola', email: 'ola@hotel.test', password: 'four green boats sail' });
+  const admin = (body, cookie = owner.cookie) => call('/api/admin', body, cookie);
+  const member = async (name, access) => {
+    const { id } = await admin({ add: { name, email: `${name.toLowerCase()}@hotel.test`, step: 0, role: '', access } });
+    const { link } = await admin({ invite: id });
+    const key = link.split('#door=')[1];
+    return { id, key, cookie: (await call('/api/door', { key, password: `${name} likes purple tea` })).cookie };
+  };
+  const live = (cookie, hello = { me: true }, headers = {}) => new Promise((done) => {
+    const ws = new WebSocket(`ws://${s.base}/ws`, { headers: { cookie, ...headers } });
+    ws.on('open', () => ws.send(JSON.stringify(hello)));
+    ws.on('message', (m) => { const x = JSON.parse(m); if (x.me) done({ ws, me: x.me }); });
+    ws.on('close', (code) => done({ code }));
+  });
+  return { ...s, call, admin, owner, member, live };
+}
+
+test('accounts: creating the owner ends the demo PIN everywhere', async (t) => {
+  const s = await start(t);
+  const old = await s.staff('desk1');
+  const oldKey = s.app.issuedKeys[0].key;
+  const ended = once(old, 'close');
+  const post = (path, body, headers = {}) => fetch(`http://${s.base}${path}`, { method: 'POST', headers, body: JSON.stringify(body) });
+  const me = { name: 'Ola', email: 'ola@hotel.test', password: 'four green boats sail' };
+  assert.equal((await post('/api/owner', me, { 'x-forwarded-for': '9.9.9.9' })).status, 403, 'not from outside');
+  assert.equal((await post('/api/owner', me, { origin: 'https://evil.test' })).status, 400, 'not from another website');
+  for (const password of ['short', 'password123', 'aaaaaaaaaaaa', 'ola@hotel.test']) assert.equal((await post('/api/owner', { ...me, password })).status, 400, password);
+  const [a, b] = await Promise.all([post('/api/owner', me), post('/api/owner', { ...me, email: 'eve@x.test' })]);
+  assert.deepEqual([a.status, b.status].sort(), [200, 400], 'only one can be first');
+  await ended; // the dashboard opened with the PIN closes
+  for (const path of ['/api/admin', '/api/activity', '/api/insights']) assert.equal((await post(path, { pin: '0000' })).status, 403, path);
+  for (const hello of [{ staffId: 'desk1', pin: '0000' }, { staffKey: oldKey }]) {
+    const ws = await s.socket(hello);
+    assert.equal((await once(ws, 'close'))[0], 4003);
+  }
+});
+
+test('accounts: sign in, wrong password, sign out, and nothing secret is stored or sent', async (t) => {
+  const { app, call, owner, live } = await company(t);
+  assert.match(owner.raw, /HttpOnly; SameSite=Strict/);
+  const bad = await call('/api/login', { email: 'ola@hotel.test', password: 'wrong wrong wrong' });
+  const nobody = await call('/api/login', { email: 'nobody@hotel.test', password: 'wrong wrong wrong' });
+  assert.deepEqual([bad.status, bad.error], [nobody.status, nobody.error], 'it does not say which emails exist');
+  const again = await call('/api/login', { email: 'OLA@hotel.test', password: 'four green boats sail' });
+  assert.equal(again.status, 200);
+  const { ws, me } = await live(again.cookie);
+  assert.equal(me.name, 'Ola');
+  assert.equal((await live(again.cookie, { me: true }, { origin: 'https://evil.test' })).code, 4003, 'another website cannot borrow the cookie');
+  const closed = once(ws, 'close');
+  await call('/api/logout', {}, again.cookie);
+  await closed;
+  assert.equal((await live(again.cookie)).code, 4003);
+  assert.equal((await call('/api/manage', {}, owner.cookie)).status, 200, 'the other browser stays signed in');
+  const all = JSON.stringify(['staff', 'sessions', 'audit', 'doors'].map((x) => app.db.prepare(`SELECT * FROM ${x}`).all()));
+  for (const secret of ['four green boats', 'wrong wrong', 'nobody@hotel', owner.cookie.slice(6)]) assert.ok(!all.includes(secret), secret);
+  assert.ok(!(await call('/api/admin', {}, owner.cookie)).text.includes('"password"'));
+});
+
+test('accounts: guessing is slowed down, per address and per account', async (t) => {
+  const { call } = await company(t);
+  const guess = (ip) => call('/api/login', { email: 'ola@hotel.test', password: 'nope nope nope' }, '', { 'x-forwarded-for': ip });
+  for (let i = 0; i < 10; i++) assert.equal((await guess('5.5.5.5')).status, 403);
+  assert.equal((await guess('5.5.5.5')).status, 429);
+  for (let i = 0; i < 10; i++) await guess(`6.6.6.${i}`);
+  // Now even the right password has to wait, and it looks like any wrong one.
+  assert.equal((await call('/api/login', { email: 'ola@hotel.test', password: 'four green boats sail' }, '', { 'x-forwarded-for': '7.7.7.7' })).status, 403);
+});
+
+test('invites: the link works once, a new one replaces it, and a new password ends old sign-ins', async (t) => {
+  const { call, admin, member } = await company(t);
+  const sam = await member('Sam', 'staff');
+  assert.equal((await call('/api/door', { key: sam.key })).status, 404, 'used');
+  const first = (await admin({ invite: sam.id })).link.split('#door=')[1];
+  const second = (await admin({ invite: sam.id })).link.split('#door=')[1];
+  assert.equal((await call('/api/door', { key: first })).status, 404, 'replaced');
+  assert.equal((await call('/api/door', { key: second })).name, 'Sam');
+  const two = await Promise.all([1, 2].map((n) => call('/api/door', { key: second, password: `brand new secret ${n}` })));
+  assert.deepEqual(two.map((x) => x.status).sort(), [200, 400], 'two at once: one wins');
+  assert.equal((await call('/api/me', {}, sam.cookie)).me, null, 'the old browser is signed out');
+});
+
+test('roles: staff see nothing of management, managers only manage staff, owners do everything', async (t) => {
+  const { app, call, admin, owner, member } = await company(t);
+  const sam = await member('Sam', 'staff'), mia = await member('Mia', 'manager'), max = await member('Max', 'manager');
+  const paths = [['/api/admin', {}], ['/api/manage', {}], ['/api/manage', { log: {} }], ['/api/activity', {}], ['/api/insights', {}]];
+  for (const [path, body] of paths) {
+    assert.equal((await call(path, body)).status, 403, `${path} without an account`);
+    assert.equal((await call(path, body, sam.cookie)).status, 403, `${path} as staff`);
+    assert.equal((await call(path, body, mia.cookie)).status, 200, `${path} as manager`);
+    assert.equal((await call(path, body, owner.cookie, { origin: 'https://evil.test' })).status, 403, `${path} from another website`);
+  }
+  // What only an owner may do.
+  const ownerOnly = [{ edit: { id: sam.id, name: 'Sam', step: 0, email: 'sam@hotel.test', access: 'owner' } }, { edit: { id: mia.id, name: 'Mia', step: 0, email: 'mia@hotel.test', access: 'owner' } }, { add: { name: 'X', step: 0, email: 'x@hotel.test', access: 'owner' } },
+    { remove: max.id }, { invite: max.id }, { signOut: max.id }, { edit: { id: max.id, name: 'Max', step: 0, email: 'evil@x.test' } }, { company: { language: 'tr' } }];
+  for (const body of ownerOnly) assert.equal((await admin(body, mia.cookie)).status, 403, JSON.stringify(body));
+  for (const body of [{ backUp: true }, { testEmail: true }]) assert.equal((await call('/api/manage', body, mia.cookie)).status, 403);
+  for (const path of ['/api/export?what=log', '/api/backup?name=x']) for (const c of ['', sam.cookie, mia.cookie]) assert.equal((await call(path, null, c)).status, 403, path);
+  assert.equal(app.desk.staff(mia.id).access, 'manager');
+  assert.ok(!app.desk.team().some((p) => p.name === 'X'), 'a refused person is not half added');
+  // What a manager may do with staff.
+  assert.equal((await admin({ edit: { id: sam.id, name: 'Samuel', step: 1, email: 'sam@hotel.test' } }, mia.cookie)).status, 200);
+  // Removing someone signs them out at once, and their password is gone.
+  assert.equal((await admin({ remove: sam.id }, mia.cookie)).status, 200);
+  assert.equal((await call('/api/me', {}, sam.cookie)).me, null);
+  assert.equal((await call('/api/login', { email: 'sam@hotel.test', password: 'Sam likes purple tea' })).status, 403);
+  // There is always an owner, and email addresses are not shared.
+  const ola = app.desk.team().find((p) => p.name === 'Ola').id;
+  assert.equal((await admin({ remove: ola })).status, 400);
+  assert.equal((await admin({ edit: { id: ola, name: 'Ola', step: 0, email: 'ola@hotel.test', access: 'staff' } })).status, 400);
+  assert.equal((await admin({ add: { name: 'Twin', step: 0, email: 'MIA@hotel.test' } })).status, 400);
+  assert.equal((await admin({ edit: { id: mia.id, name: 'Mia', step: 0, email: 'mia@hotel.test', access: 'owner' } })).status, 200);
+  assert.equal((await admin({ edit: { id: ola, name: 'Ola', step: 0, email: 'ola@hotel.test', access: 'staff' } })).status, 200, 'fine once there is another owner');
+});
+
+test('accounts: a changed role or a removed phone takes effect at once, and a restart keeps the team', async (t) => {
+  const { app, call, admin, member, live } = await company(t);
+  const mia = await member('Mia', 'manager');
+  const phone = app.desk.addPhone(mia.id);
+  assert.equal((await live('', { staffKey: phone })).me.name, 'Mia', 'phones keep their own key');
+  await admin({ edit: { id: mia.id, name: 'Mia', step: 0, email: 'mia@hotel.test', access: 'staff' } });
+  assert.equal((await call('/api/manage', {}, mia.cookie)).status, 403);
+  await admin({ signOut: mia.id });
+  assert.deepEqual([(await live('', { staffKey: phone })).code, (await live(mia.cookie)).code], [4003, 4003]);
+  await admin({ edit: { id: 'desk1', name: 'Night desk', step: 1, email: '' } });
+  await admin({ remove: 'desk2' });
+  syncStaff(app.db, app.desk.org); // what a restart does
+  const names = app.desk.team().map((p) => p.name);
+  assert.ok(names.includes('Night desk') && !names.includes('Front Desk 2'), 'the settings file does not undo it');
+});
+
+test('passwords never travel over plain Wi-Fi', async (t) => {
+  const { call } = await company(t);
+  const body = { email: 'ola@hotel.test', password: 'four green boats sail' };
+  const { isPrivate } = await import('../server/safety.js');
+  const from = (host, remoteAddress, headers = {}, encrypted = false) => isPrivate({ headers: { host, ...headers }, socket: { remoteAddress, encrypted } });
+  assert.deepEqual([from('192.168.1.5:8080', '192.168.1.9'), from('laptop.local:8080', '192.168.1.9'), from('192.168.1.5:8443', '192.168.1.9', {}, true), from('localhost:8080', '127.0.0.1'), from('a.ts.net', '127.0.0.1', { 'x-forwarded-for': '1.1.1.1' })], [false, false, true, true, true]);
+  assert.match((await call('/api/login', body, '', { 'x-forwarded-for': '1.1.1.1', 'x-forwarded-host': 'a.test' })).raw, /; Secure/);
+});
+
+test('forgot password: same answer for everyone, and only real people get an email', async (t) => {
+  const mails = [];
+  const { call } = await company(t, { notify: { hasEmail: true, account: async (to, m) => mails.push({ to, ...m }) } });
+  const [a, b] = [await call('/api/forgot', { email: 'ola@hotel.test' }), await call('/api/forgot', { email: 'who@hotel.test' })];
+  assert.deepEqual([a.status, a.text], [b.status, b.text]);
+  assert.deepEqual(mails.map((m) => m.to), ['ola@hotel.test']);
+  const key = mails[0].lines.find((l) => l.startsWith('https')).split('#door=')[1];
+  assert.equal((await call('/api/door', { key, password: 'seven yellow birds' })).status, 200);
+});
+
+test('log: says who did what, in pages, and survives the person being removed', async (t) => {
+  const { app, call, owner, admin, member } = await company(t);
+  const mia = await member('Mia', 'manager');
+  await call('/api/login', { email: 'mia@hotel.test', password: 'bad bad bad bad' });
+  const { id } = app.desk.create({ category: 'room' });
+  await call('/api/insights', { open: id }, mia.cookie);
+  await admin({ remove: mia.id });
+  const read = async (log) => call('/api/manage', { log }, owner.cookie);
+  const { lines } = await read({ kind: 'team' });
+  const has = (action, by, about) => lines.some((l) => l.action === action && l.by === by && l.about === about);
+  assert.ok(has('owner.created', 'Ola', '') && has('person.added', 'Ola', 'Mia') && has('password.set', 'Mia', '') && has('person.removed', 'Ola', 'Mia'));
+  assert.ok(has('signin.failed', '', 'Mia') && has('conversation.read', 'Mia', app.desk.org.categories.room));
+  assert.ok((await read({ kind: 'calls' })).lines.every((l) => l.action.includes('.') && !l.action.startsWith('person')));
+  assert.ok((await read({ person: mia.id })).lines.every((l) => l.by === 'Mia'));
+  // Many lines in the same millisecond must not get lost between two pages.
+  const add = app.db.prepare("INSERT INTO audit (org_id, at, by_name, action, about, detail, ip) VALUES (?, ?, 'x', 'exported', ?, '', '')");
+  for (let i = 0; i < 150; i++) add.run(app.desk.org.id, 1000 + Math.floor(i / 7), String(i));
+  const found = [];
+  let before = null;
+  do { const page = await read({ kind: 'team', before }); found.push(...page.lines); before = page.next; } while (before);
+  assert.equal(new Set(found.filter((l) => l.by === 'x').map((l) => l.about)).size, 150);
+});
+
+test('downloads: complete, logged, and safe to open in Excel', async (t) => {
+  const { app, call, owner } = await company(t);
+  const { id } = app.desk.create({ category: 'room', name: '=HYPERLINK("http://evil")', description: 'He said "hi",\nbye', agreed: '2026-12-31' });
+  app.desk.keep(app.desk.request(id), { by: null, name: null, text: '+1 towel' });
+  const file = await call('/api/export?what=requests', null, owner.cookie);
+  assert.match(file.text, /"'=HYPERLINK\(""http:\/\/evil""\)"/);
+  assert.match(file.text, /"He said ""hi"",\s*bye"/);
+  assert.match((await call('/api/export?what=conversations', null, owner.cookie)).text, /"'\+1 towel"/);
+  for (const what of ['followups', 'log']) assert.equal((await call(`/api/export?what=${what}`, null, owner.cookie)).status, 200);
+  for (const what of ['staff', 'constructor', '']) assert.equal((await call(`/api/export?what=${what}`, null, owner.cookie)).status, 404);
+  assert.equal(app.db.prepare("SELECT COUNT(*) n FROM audit WHERE action = 'exported'").get().n, 4);
+});
+
+test('backups: made daily, 14 are kept, and a restore brings everything back', async (t) => {
+  const { Backups, checkBackup } = await import('../server/records.js');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lc-'));
+  t.after(() => fs.rmSync(dir, { recursive: true }));
+  const file = path.join(dir, 'liveconnect.db');
+  const db = openDb(file);
+  syncStaff(db, org);
+  const desk = new Desk(db, org);
+  const backups = new Backups(db, file);
+  desk.create(ask);
+  backups.daily();
+  backups.daily();
+  assert.equal(backups.list().length, 1, 'once a day');
+  const { name } = backups.list()[0];
+  assert.equal(fs.statSync(path.join(dir, 'backups', name)).mode & 0o777, 0o600);
+  desk.create(ask); // lost later on purpose
+  for (let i = 1; i <= 16; i++) backups.make(Date.now() + i * 86_400_000);
+  assert.equal(backups.list().length, 14);
+  assert.equal(backups.file('../liveconnect.db'), null);
+  db.close();
+  const saved = path.join(dir, 'keep.db');
+  fs.copyFileSync(path.join(dir, 'backups', backups.list()[0].name), saved);
+  assert.equal(checkBackup(saved).requests, 2);
+  fs.writeFileSync(path.join(dir, 'bad.db'), 'not a database');
+  const run = (from) => spawnSync(process.execPath, ['server/restore.js', from], { env: { ...process.env, LIVECONNECT_DB: file, PORT: '1' }, encoding: 'utf8' });
+  assert.equal(run(path.join(dir, 'bad.db')).status, 1);
+  assert.equal(run(saved).status, 0);
+  const back = openDb(file);
+  assert.equal(back.prepare('SELECT COUNT(*) n FROM requests').get().n, 2);
+  back.close();
+  assert.ok(fs.readdirSync(dir).some((f) => f.includes('.before-')), 'the old one is kept');
 });

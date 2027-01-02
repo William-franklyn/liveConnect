@@ -34,6 +34,48 @@ To see the whole journey:
 | `npm run report` | Shows how many people reached a human, and how many went all the way to the last step |
 | `npm test` | Runs the automated tests |
 
+## From demo to real company
+
+Out of the box, liveConnect is a demo: everyone shares the PIN `0000`. To make it real:
+
+1. On the laptop, open `http://localhost:8080/manage` and create your **owner account**. From that moment the PIN stops working everywhere, and the old private staff links too.
+2. On **Team**, remove the example people and press **Add person** for each real one. They get a link by email, or you copy it, and choose their own password. The link works once, for 7 days.
+3. Work through **Before you launch** on the Overview. It checks that two people can sign in, a phone rings, a call was made, emails go out, the public address is permanent, calls work on strict networks, and there is a backup.
+
+| | Owner | Manager | Staff |
+| :--- | :---: | :---: | :---: |
+| Own dashboard and calls | yes | yes | yes |
+| Add, change and remove staff | yes | yes | no |
+| Activity, conversations, insights, log | yes | yes | no |
+| Managers and owners | yes | no | no |
+| Language, downloads, backups, deleting a conversation | yes | no | no |
+
+- **Someone leaves:** remove them on Team. Their open dashboard closes at once, and their phone stops ringing.
+- **A phone or laptop is lost:** open the person and press **Sign out everywhere**.
+- **Forgotten password:** they press **I forgot my password** when email is set up. Otherwise a manager makes a **New password link**. An owner who is locked out runs `npm start -- --owner-link` on the laptop.
+- After you have an owner, the team lives in the app. The people in the settings file are no longer read, only the steps.
+- Passwords only work over https or on the laptop itself, never over plain http on the Wi-Fi.
+
+### The log
+
+**Log** shows who did what: sign-ins and failed ones, changes to the team, downloads, who opened which conversation, and what happened to each customer request. Nobody can change or delete lines in the app. They are kept for 12 months, internet addresses for 90 days. Someone with access to the laptop's files could still change the database itself.
+
+### Backups
+
+A full copy is made every day in `data/backups`, and the last 14 are kept. They are on the same laptop, so also download one now and then and keep it somewhere safe. Each holds all customer data.
+
+To go back to one, stop liveConnect and run:
+
+```
+npm run restore -- data/backups/liveconnect-2027-01-02T09-00-00.db
+```
+
+What you had before is kept next to it. A conversation you deleted stays in older backups until they are replaced, at most 14 days.
+
+### Email
+
+Invitations, new passwords, follow-ups and escalations all go out from one address, set in `.env`. See [People who cannot be rung](#people-who-cannot-be-rung) for the steps. Then press **Send me a test email** under Settings and data.
+
 ## The chain of people
 
 Each business writes its own chain in a settings file. There can be any number of steps, with any number of people in each. No code changes.
@@ -218,6 +260,19 @@ Customers only get emails they asked for: the booked time, your news, or your in
 
 The emails need the same setup as escalation emails below. Without it, press **Copy link** and write to them yourself. Links only work outside your Wi-Fi when liveConnect runs with a public address, and the free address changes at every restart unless you use Tailscale, so older links stop working.
 
+## Insights: what your conversations tell you
+
+Open `/insights`, or press **Read conversations** on the Manage page. In the demo it only opens on the laptop itself. Press **See an example** to look at a made-up hotel first.
+
+- **All conversations.** Every one with its date, time and part of the day. Search what was said, or filter by date. Press one to read it word for word. Only typed messages and live captions are saved, so without captions the spoken words are missing.
+- **Graphs.** Conversations per day, weekday against time of day, topics, and what people mention. Press any bar or square to read the conversations behind it.
+- **Worth knowing.** Patterns nobody asked for: something that peaks on one weekday, is new this month, often ends unsolved, has no topic of its own, or was marked solved while the customer came back. This is counting, not AI. Each one is compared with what chance alone would give, and leads to the real conversations.
+- **What the AI noticed.** On a computer that can run the free AI in Chrome, press **Read them now**. It reads each conversation once and notes the problem, the cause, the mood and what the customer wished for. Then it looks for what several have in common. Every finding must point to at least two real conversations. It can still be wrong, so read them.
+
+Patterns need volume. Below 10 conversations there are none, and with a few dozen only strong ones show up.
+
+Conversations from before this version were deleted as promised at the time, so they show only the topic and the form. Everything is deleted after 12 months.
+
 ## Blocking someone
 
 In a call, open the three-dot menu at the top and press **Block this person**. It is kept away from **End** on purpose, and asks once more first. The call ends. That browser cannot start a request for 30 days, and anything else it had waiting stops. The person is not told.
@@ -232,7 +287,7 @@ A determined person can get around a device block with a private window or anoth
 
 `http://localhost:8080/activity` is for the owner or manager. It never makes a sound. It shows who is waiting right now, how long every ring took, who answered, who it rang for without an answer, and totals per person. A ring that waits 40 seconds or more is marked in red. Change `slowSeconds` in the settings file to use another limit. Customer names and messages are not shown.
 
-It uses the admin PIN and only opens on the laptop or its Wi-Fi.
+It is for managers and owners. In the demo it uses the PIN and only opens on the laptop or its Wi-Fi.
 
 ## How it works under the hood
 
@@ -244,8 +299,13 @@ It uses the admin PIN and only opens on the laptop or its Wi-Fi.
 | `server/tailscale.js`, `server/tunnel.js` | The two ways to get a public address |
 | `server/reach.js` | Waits until a new public link really works before showing it |
 | `server/push.js`, `public/sw.js` | Alerts on phones: sending them, and showing them on the phone |
-| `public/summary.js` | Writes the escalation note from the chat, inside Chrome |
 | `server/later.js` | Follow-ups: promises after a call and the customer's link |
+| `server/accounts.js` | Sign-in, passwords, roles and one-time links |
+| `server/records.js`, `server/restore.js` | The log, downloads and backups, and putting a backup back |
+| `public/manage.*`, `public/welcome.*` | The Manage page, and choosing a password |
+| `server/insights.js` | Counts, compares and finds patterns in saved conversations |
+| `server/example.js` | The made-up hotel for the example |
+| `public/summary.js` | Everything the AI inside Chrome does: escalation notes, reading conversations |
 | `server/notify.js` | Sends escalation links by email and Slack |
 | `server/db.js` | Tables (SQLite, built into Node) and staff keys |
 | `server/app.js` | Serves pages and the small API |

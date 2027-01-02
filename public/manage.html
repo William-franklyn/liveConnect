@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#ffffff">
+<title>Manage</title>
+<link rel="preload" href="/fonts/onest-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="icon" href="/logo.svg">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<div class="staff">
+  <main id="signin" class="center" hidden>
+    <select data-language class="lang" aria-label="Language"></select>
+    <img src="/logo.svg" alt="" width="48" height="48">
+    <h1>Create your owner account</h1>
+    <p id="signin-text" role="status">From then on everyone signs in with their own email and password, and the demo PIN stops working.</p>
+    <form id="owner-form" hidden>
+      <label>Your name<input id="owner-name" maxlength="30" autocomplete="name" required></label>
+      <label>Email<input id="owner-email" type="email" maxlength="120" autocomplete="username" required></label>
+      <label>Password<input id="owner-password" type="password" maxlength="200" autocomplete="new-password" required></label>
+      <label>The same password again<input id="owner-again" type="password" maxlength="200" autocomplete="new-password" required></label>
+      <p class="fine">At least 10 characters. Three or four words in a row are strong and easy to remember.</p>
+      <button class="primary wide">Create account</button>
+    </form>
+    <a class="button wide" href="/admin">Back</a>
+  </main>
+  <div id="report" hidden>
+    <header class="bar"><img src="/logo.svg" alt="" width="30" height="30"><strong id="company" translate="no"></strong><select data-language class="lang" aria-label="Language"></select><a href="/activity" class="button bar-link">Activity</a><a href="/insights" class="button bar-link">Insights</a><a href="/admin" class="button">My dashboard</a></header>
+    <p id="lost" class="strip" hidden>Not updating. liveConnect cannot be reached.</p>
+    <nav id="tabs" aria-label="Manage"><a href="#overview">Overview</a><a href="#team">Team</a><a href="#log">Log</a><a href="#settings">Settings and data</a></nav>
+    <main class="manage">
+      <div id="tab-overview">
+        <section><h2>Today</h2><dl id="totals"></dl><div class="actions"><a class="button" href="/activity">See every ring</a><a class="button" href="/insights">Read conversations</a></div></section>
+        <section><h2 id="ready-title"></h2><ol id="checklist" class="rows"></ol></section>
+      </div>
+      <div id="tab-team" hidden>
+        <section><div class="head"><div><h2>Team</h2><p id="team-text" class="fine"></p></div><button type="button" id="add" class="primary">Add person</button></div><ol id="team" class="rows"></ol></section>
+        <section><h2>What each role may do</h2><dl class="roles"><dt>Owner</dt><dd>Everything: managers, settings, downloads and backups.</dd><dt>Manager</dt><dd>Adds and removes staff. Sees activity, conversations, insights and the log.</dd><dt>Staff</dt><dd>Only their own dashboard and calls.</dd></dl></section>
+      </div>
+      <div id="tab-log" hidden>
+        <section><h2>Log</h2><p class="fine">Who did what. Nobody can change it here. Lines are kept for 12 months.</p>
+          <div class="filters"><select id="log-kind" class="lang" aria-label="Show"><option value="all">Everything</option><option value="team">Team and security</option><option value="calls">Customers</option></select><select id="log-person" class="lang" aria-label="Person"></select></div>
+          <ol id="log" class="rows"></ol><button type="button" id="log-more" class="wide" hidden>Show more</button></section>
+      </div>
+      <div id="tab-settings" hidden>
+        <p id="owners-only" class="strip" hidden>Only an owner can change these.</p>
+        <section data-owner><h2>Company language</h2><form id="language-form"><select id="company-language" class="lang" translate="no" aria-label="Company language"></select><label class="tick"><input type="checkbox" id="company-guests"><span>Customers from many countries: open their page in the language of their own phone.</span></label><button>Save</button></form></section>
+        <section data-owner><h2>Email</h2><p id="email-text"></p><button type="button" id="test-email">Send me a test email</button></section>
+        <section data-owner><h2>Download your data</h2><p>Files for Excel or Google Sheets. They hold customer details, so keep them safe.</p><div class="actions"><a class="button" href="/api/export?what=requests" download>Requests</a><a class="button" href="/api/export?what=conversations" download>Conversations</a><a class="button" href="/api/export?what=followups" download>Follow-ups</a><a class="button" href="/api/export?what=log" download>Log</a></div><p id="counts" class="fine"></p></section>
+        <section data-owner><div class="head"><div><h2>Backups</h2><p class="fine">Made every day by itself. The last 14 are kept on this laptop. Download one now and then, in case the laptop breaks.</p></div><button type="button" id="back-up">Back up now</button></div><ol id="backups" class="rows"></ol></section>
+      </div>
+    </main>
+  </div>
+</div>
+<dialog id="person-box">
+  <form id="person-form" method="dialog">
+    <h2 id="person-title"></h2>
+    <p id="person-state" class="fine"></p>
+    <label>Name<input id="p-name" maxlength="30" autocomplete="off" required></label>
+    <label>Email<input id="p-email" type="email" maxlength="120" autocomplete="off"></label>
+    <label>Role<input id="p-role" maxlength="40" autocomplete="off" placeholder="Such as Front desk"></label>
+    <label>When should they ring?<select id="p-step"></select></label>
+    <label id="p-access-box">What may they do?<select id="p-access"><option value="staff">Staff</option><option value="manager">Manager</option><option value="owner">Owner</option></select></label>
+    <p id="person-error" class="error" role="alert"></p>
+    <button id="p-save" class="primary"></button>
+    <div id="p-more" class="actions"><button type="button" id="p-invite"></button><button type="button" id="p-signout">Sign out everywhere</button><button type="button" id="p-remove">Remove from team</button></div>
+    <button type="button" id="p-close">Close</button>
+  </form>
+</dialog>
+<dialog id="link-box">
+  <h2 id="link-title"></h2>
+  <p id="link-text"></p>
+  <input id="link-url" readonly aria-label="Link">
+  <form method="dialog"><button type="button" id="link-copy" class="primary">Copy link</button><button>Close</button></form>
+</dialog>
+<div id="toast" role="status" hidden></div>
+<script src="/backdrop.js" type="module"></script>
+<script src="/manage.js" type="module"></script>
+</body>
+</html>

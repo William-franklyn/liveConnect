@@ -50,13 +50,25 @@ export function isLocal(req) {
   return name === 'localhost' || net.isIP(name.replace(/^\[|\]$/g, '')) > 0;
 }
 
+// Is this someone sitting at the laptop itself? Conversations are private, and
+// everyone on a hotel's Wi-Fi could guess a demo PIN.
+export const isThisMachine = (req) => isLocal(req) && /^(::1|(::ffff:)?127\.)/.test(req.socket.remoteAddress || '');
+
+// Did our own page send this? Stops another website, open in the same browser,
+// from quietly using somebody's sign-in.
+export function sameOrigin(req) {
+  const { origin, host } = req.headers;
+  return !origin || origin.replace(/^https?:\/\//, '') === host;
+}
+// May a password travel this way? Plain http over the Wi-Fi can be read by others.
+export const isPrivate = (req) => !!req.socket.encrypted || isThisMachine(req) || RELAY.some((h) => req.headers[h]);
+
+export const cookie = (req, name) => new RegExp(`(?:^|;\\s*)${name}=([\\w-]{20,60})(?:;|$)`).exec(req.headers.cookie || '')?.[1];
+
 // Is this a correct admin PIN from someone allowed to use it?
 export function pinOk(req, pin) {
   if (!isLocal(req)) return false;
-  // Stops another website, open in the same browser, from using the PIN quietly.
-  const { origin, host } = req.headers;
-  if (origin && origin.replace(/^https?:\/\//, '') !== host) return false;
-  return pin === ADMIN_PIN;
+  return sameOrigin(req) && pin === ADMIN_PIN;
 }
 
 // The visitor's address. The relay's header is only trusted when the

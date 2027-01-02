@@ -8,15 +8,16 @@ import { WebSocketServer, WebSocket } from 'ws';
 import { cleanLanguage, helperId } from './desk.js';
 import { BY_LINK, ON_ASK, hash } from './db.js';
 import { cleanSubscription } from './push.js';
-import { RateLimit, maskCards, pinOk } from './safety.js';
+import { RateLimit, cookie, maskCards, pinOk, sameOrigin } from './safety.js';
 import { Later } from './later.js';
 
 const REPLACED = 4001; // opened somewhere else
 const DENIED = 4003; // bad key or token
 
 export class Hub {
-  constructor(desk, { iceServers = [], tickMs = 1000, customerGraceMs = 45000, waitGraceMs = 240000, holderGraceMs = 60000, remindMs = 120000, directMs = 60000, staffGraceMs = 30000, returnMs = 8000, notify = {}, pusher = null, ringMs = 4000, testMs = 5000, linkBase = () => '' } = {}) {
+  constructor(desk, { accounts = null, iceServers = [], tickMs = 1000, customerGraceMs = 45000, waitGraceMs = 240000, holderGraceMs = 60000, remindMs = 120000, directMs = 60000, staffGraceMs = 30000, returnMs = 8000, notify = {}, pusher = null, ringMs = 4000, testMs = 5000, linkBase = () => '' } = {}) {
     this.desk = desk;
+    this.accounts = accounts;
     this.iceServers = iceServers;
     this.customerGraceMs = customerGraceMs; // during a call
     this.waitGraceMs = waitGraceMs; // while waiting: phones cut the connection when you switch to another app
@@ -31,7 +32,7 @@ export class Hub {
     this.invited = new Map(); // invite token hash -> socket of someone who opened a link
     this.links = new Map(); // invite token hash -> its address, for the Copy button. Only in memory.
     this.captions = new Map(); // request id -> who switched captions off: { staff, customer }
-    this.history = new Map(); // request id -> chat so far. Only in memory, gone when the session ends.
+    this.history = new Map(); // request id -> chat so far, for people joining. desk.keep() saves it for later.
     this.notify = notify;
     this.pusher = pusher;
     this.ringMs = ringMs;
@@ -51,7 +52,7 @@ export class Hub {
     desk.mayReturn = (now) => now - this.lastDrop < returnMs;
     desk.onChange = () => this.push();
     this.ticker = setInterval(() => this.tick(), tickMs);
-    const clean = () => { desk.forgetAddresses(); this.later.forget(); };
+    const clean = () => { desk.forgetOld(); this.later.forget(); accounts?.forget(); };
     clean();
     this.cleaner = setInterval(clean, 60 * 60_000);
     this.pinger = setInterval(() => this.ping(), 10_000);
@@ -76,14 +77,30 @@ export class Hub {
       clearTimeout(timer);
       const msg = parse(raw);
       if (msg?.invite) return this.greetInvited(ws, hash(msg.invite));
+      let session = null;
+      ws.session = null;
       const person = msg?.staffKey ? this.desk.staffByKey(msg.staffKey)
-        : msg?.staffId && pinOk(http, msg.pin) ? this.desk.staff(String(msg.staffId)) : null;
+        : msg?.me && sameOrigin(http) ? (session = this.accounts?.session(cookie(http, 'staff')))?.person
+        // The shared PIN is for the demo. It ends when the company has real accounts.
+        : msg?.staffId && !this.desk.managed() && pinOk(http, msg.pin) ? this.desk.staff(String(msg.staffId)) : null;
       const req = msg?.requestToken ? this.desk.requestByToken(msg.requestToken) : null;
       // Keys and tokens are 24 random bytes, so guessing one is not realistic.
       if ((!person && !req) || person?.step === BY_LINK) return ws.close(DENIED, 'Not recognised');
+      ws.session = session?.keyHash;
       if (person) this.join(ws, this.staff, person.id, (m) => this.fromStaff(person.id, m), msg.staffKey ? hash(msg.staffKey) : null);
       else this.join(ws, this.customers, req.id, (m) => this.fromCustomer(req.id, m));
     });
+  }
+
+  // Signed out, removed, or a new password: the open dashboard closes at once.
+  // Without a session, every dashboard and phone of this person.
+  kick(staffId, session = null) {
+    const ws = this.staff.get(staffId);
+    if (ws && (!session || ws.session === session)) ws.close(DENIED, 'Signed out');
+  }
+  // The demo ends: everyone who came in with the PIN has to sign in for real.
+  endDemo() {
+    for (const ws of this.staff.values()) if (!ws.session) ws.close(DENIED, 'Sign in with your own account');
   }
 
   // Someone opened an escalation link. Until the customer is handed to them they
@@ -378,7 +395,8 @@ export class Hub {
   }
   remember(requestId, item) {
     const id = (this.lastId = (this.lastId || 0) + 1);
-    this.history.set(requestId, [...(this.history.get(requestId) || []), { ...item, id, at: Date.now() }].slice(-600));
+    const row = this.desk.keep(this.desk.request(requestId), item);
+    this.history.set(requestId, [...(this.history.get(requestId) || []), { ...item, id, row, at: Date.now() }].slice(-600));
     // The people who were asked read along, so the right one can decide to join.
     if (this.desk.escalation(requestId)) this.push();
     return id;
@@ -401,6 +419,7 @@ export class Hub {
     const text = maskCards(String(msg.text || '').trim()).slice(0, 2000);
     if (!item || item.translation || !text) return;
     item.translation = text;
+    this.desk.keepTranslation(item.row, text);
     // Only the person who needs it gets it.
     send(!!item.by === !!staffId ? to : from, { type: 'translation', id: item.id, text });
   }

@@ -23,6 +23,11 @@ export function createNotifier(env = process.env) {
       const { subject, text } = laterText(message);
       await mail.sendMail({ from: { name: message.brand, address: env.EMAIL_USER }, to, subject, text });
     },
+    // To staff: an invitation, a new password, or a test.
+    async account(to, { brand, language, subject, lines }) {
+      const t = wordsFor(language);
+      await mail.sendMail({ from: { name: brand, address: env.EMAIL_USER }, to, subject: t(subject), text: lines.map((l) => (l.startsWith('http') ? l : t(l))).join('\n') });
+    },
     async slack(invite) {
       const res = await fetch(slack, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(slackMessage(invite)), signal: AbortSignal.timeout(10_000) });
       if (!res.ok) throw new Error(`Slack answered ${res.status}`);

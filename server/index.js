@@ -24,6 +24,7 @@ const { values: args } = parseArgs({
     url: { type: 'string' },
     online: { type: 'boolean', default: false },
     'new-keys': { type: 'boolean', default: false },
+    'owner-link': { type: 'boolean', default: false },
   },
 });
 
@@ -67,7 +68,7 @@ async function showLinks(customerUrl, note, online = false, problem = '') {
   console.log(`\n  CUSTOMER : ${customerUrl}`);
   console.log(`             ${note}`);
   console.log(`  ADMIN    : http://localhost:${port}/admin`);
-  console.log(`             PIN ${ADMIN_PIN}. Opens on this laptop.\n`);
+  console.log(app.accounts.managed() ? '             Everyone signs in with their own email and password.\n' : `             PIN ${ADMIN_PIN}, for the demo. Create your owner account on http://localhost:${port}/manage\n`);
   console.log(`  ACTIVITY : http://localhost:${port}/activity\n             Every ring, how long it took and who answered. Silent.\n`);
   if (online) console.log(`  STAFF APP: ${new URL(customerUrl).origin}/app\n             For staff phones. Get the code from the admin page.\n`);
   if (org.escalation) console.log(`  Escalation : email ${notify.hasEmail ? 'on' : 'off'}, Slack ${notify.hasSlack ? 'on' : 'off'}. Set them up in .env, see docs/GUIDE.md.\n`);
@@ -79,6 +80,10 @@ app.server.listen(port, () => {
   if (args['new-keys']) {
     console.log('\n  Private staff links, for staff who join from outside. Shown only now:');
     for (const k of app.issuedKeys) console.log(`    ${k.name.padEnd(16)} /staff#key=${k.key}`);
+  }
+  if (args['owner-link']) {
+    const door = app.ownerLink();
+    console.log(door ? `\n  New password for ${door.name}. Works once, for 1 day:\n    http://localhost:${port}${door.path}\n` : '\n  There is no owner account yet.\n');
   }
   const [wifi] = listInterfaces();
   if (fixed) return showLinks(`${fixed}/help`, 'Your permanent address. Keep the program that provides it running.', true);

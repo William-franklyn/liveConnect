@@ -130,7 +130,64 @@ CREATE TABLE IF NOT EXISTS followups (
   UNIQUE (org_id, request_id)
 );
 
--- Audit history. The code only ever adds rows here.
+-- What was written and, with captions on, said. Only for customers who agreed to
+-- terms that say so (see SAVES_FROM in desk.js). Deleted after 12 months.
+CREATE TABLE IF NOT EXISTS messages (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  org_id      TEXT NOT NULL,
+  request_id  TEXT NOT NULL,
+  at          INTEGER NOT NULL,
+  by_staff    TEXT,                           -- NULL: the customer
+  name        TEXT,
+  text        TEXT NOT NULL,
+  translation TEXT,
+  spoken      INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS messages_by_request ON messages (org_id, request_id);
+
+-- What the AI in the owner's browser noted. "about" is a request id, or
+-- "story:2026-12" for a whole period.
+CREATE TABLE IF NOT EXISTS ai_notes (
+  org_id TEXT NOT NULL,
+  about  TEXT NOT NULL,
+  json   TEXT NOT NULL,
+  at     INTEGER NOT NULL,
+  PRIMARY KEY (org_id, about)
+);
+
+-- Signed-in browsers. The cookie holds the key, we only keep its hash.
+CREATE TABLE IF NOT EXISTS sessions (
+  key_hash   TEXT PRIMARY KEY,
+  org_id     TEXT NOT NULL,
+  staff_id   TEXT NOT NULL,
+  ip         TEXT NOT NULL,
+  agent      TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  seen_at    INTEGER NOT NULL
+);
+-- One-time links to choose a password.
+CREATE TABLE IF NOT EXISTS doors (
+  key_hash   TEXT PRIMARY KEY,
+  org_id     TEXT NOT NULL,
+  staff_id   TEXT NOT NULL,
+  expires_at INTEGER NOT NULL
+);
+-- Who changed or looked at what. by_name is a copy, so the log still makes
+-- sense after a person is removed.
+CREATE TABLE IF NOT EXISTS audit (
+  n       INTEGER PRIMARY KEY AUTOINCREMENT,
+  org_id  TEXT NOT NULL,
+  at      INTEGER NOT NULL,
+  by_id   TEXT,
+  by_name TEXT NOT NULL,
+  action  TEXT NOT NULL,
+  about   TEXT NOT NULL,
+  detail  TEXT NOT NULL,
+  ip      TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS audit_by_time ON audit (org_id, at);
+
+-- What happened to each request. The code only ever adds rows here.
 CREATE TABLE IF NOT EXISTS events (
   n          INTEGER PRIMARY KEY AUTOINCREMENT,
   org_id     TEXT NOT NULL,
@@ -164,7 +221,8 @@ function addColumns(db) {
     // needs_time: staff said it takes longer. again_of: the promise this call came from.
     // direct: it goes to one person first, for a minute, before everyone else rings.
     requests: { held_by: 'TEXT', held_at: 'INTEGER', agreed_terms: 'TEXT', ip: 'TEXT', device: 'TEXT', language: 'TEXT', needs_time: 'INTEGER NOT NULL DEFAULT 0', again_of: 'TEXT', direct: 'INTEGER NOT NULL DEFAULT 0' },
-    staff: { job: "TEXT NOT NULL DEFAULT ''", email: "TEXT NOT NULL DEFAULT ''" }, // what they do, and where to write when they cannot be rung
+    staff: { job: "TEXT NOT NULL DEFAULT ''", email: "TEXT NOT NULL DEFAULT ''", // what they do, and where to write when they cannot be rung
+      access: "TEXT NOT NULL DEFAULT 'staff'", password: 'TEXT' }, // see accounts.js. Only a slow hash of the password
     escalations: { taken_by: 'TEXT' }, // who the call goes to
     invites: { staff_id: 'TEXT' }, // someone in the system, who can be rung
   };
@@ -237,6 +295,12 @@ export function syncStaff(db, org, { newKeys = false } = {}) {
   // People typed in on the sign-in page (their id starts with "new-") are not in
   // the settings file, so they stay unless their step no longer exists.
   const issued = [];
+  // A company with an owner manages its team in the app. The settings file was
+  // only the starting list, so it may not undo what they changed.
+  if (db.prepare("SELECT 1 FROM staff WHERE org_id = ? AND active = 1 AND access = 'owner' AND password IS NOT NULL").get(org.id)) {
+    db.prepare('UPDATE staff SET step = ? WHERE org_id = ? AND step >= ? AND step < ?').run(org.steps.length - 1, org.id, org.steps.length, ON_ASK);
+    return issued;
+  }
   if (newKeys) db.prepare('DELETE FROM phones WHERE org_id = ?').run(org.id);
   db.prepare("UPDATE staff SET active = 0 WHERE org_id = ? AND step < ? AND ((id NOT LIKE 'new-%' AND id NOT LIKE 'ask-%') OR (step >= ? AND step < ?))").run(org.id, BY_LINK, org.steps.length, ON_ASK);
   // The specialists in the settings file are only the starting list. After that

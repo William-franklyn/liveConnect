@@ -170,7 +170,7 @@ export class Call {
     $('brand').textContent = brand;
     $('avatar').textContent = initials(t(name));
     $('remote-label').textContent = name;
-    $('chat-empty').textContent = `Only you and ${name} can see these messages. They are deleted when the session ends. Never send card numbers or passwords.`;
+    $('chat-empty').textContent = 'Messages are saved as text for up to 12 months. Never send card numbers or passwords.';
     this.peerOnline = online;
     this.showStatus();
   }

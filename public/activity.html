@@ -17,7 +17,7 @@
     <form id="pin-form"><input id="pin" type="password" inputmode="numeric" maxlength="4" autocomplete="off" aria-label="Admin PIN"><button class="primary wide">Continue</button></form>
   </main>
   <div id="report" hidden>
-    <header class="bar"><img src="/logo.svg" alt="" width="30" height="30"><strong>Activity</strong><select data-language class="lang" aria-label="Language"></select><a href="/admin" class="button bar-link">Staff page</a></header>
+    <header class="bar"><img src="/logo.svg" alt="" width="30" height="30"><strong>Activity</strong><select data-language class="lang" aria-label="Language"></select><a id="manage-link" href="/manage" class="button bar-link" hidden>Manage</a><a href="/insights" class="button bar-link">Insights</a><a href="/admin" class="button">Staff page</a></header>
     <p id="lost" class="strip" hidden>Not updating. liveConnect cannot be reached.</p>
     <main class="activity">
       <section id="live" hidden></section>

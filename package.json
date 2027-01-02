@@ -6,6 +6,7 @@
   "private": true,
   "scripts": {
     "start": "node --env-file-if-exists=.env server/index.js",
+    "restore": "node server/restore.js",
     "report": "node server/report.js",
     "test": "node --test test/*.test.js"
   },

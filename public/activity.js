@@ -21,7 +21,7 @@ const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 async function load(extra) {
   const res = await fetch('/api/activity', { method: 'POST', body: JSON.stringify({ pin, days, ...extra }) });
   const body = await readJson(res);
-  if (!res.ok) throw Object.assign(new Error(body.error), { denied: res.status === 403 });
+  if (!res.ok) throw Object.assign(new Error(body.error), { denied: res.status === 403, signIn: body.signIn });
   sessionStorage.setItem('pin', pin);
   $('signin').hidden = true;
   $('report').hidden = false;
@@ -97,7 +97,9 @@ function draw({ totals, rings, people, slowSeconds, blocks }) {
 }
 
 const refresh = () => load().catch((err) => {
+  if (err.signIn) return location.replace('/admin');
   if (err.denied) {
+    $('pin-form').hidden = managed;
     pin = '';
     sessionStorage.removeItem('pin');
     $('pin').value = '';
@@ -110,5 +112,7 @@ $('pin-form').onsubmit = (e) => { e.preventDefault(); pin = $('pin').value; refr
 $('pin').oninput = () => { if ($('pin').value.length === 4) $('pin-form').requestSubmit(); };
 for (const b of $('period').children) b.onclick = () => { days = Number(b.dataset.days); refresh(); };
 await ready;
-if (pin) refresh(); else $('signin').hidden = false;
-setInterval(() => { if (pin && !$('report').hidden) refresh(); }, 2000);
+const { managed } = await fetch('/api/me', { method: 'POST', body: '{}' }).then((r) => r.json()).catch(() => ({ managed: false }));
+$('manage-link').hidden = !managed;
+if (pin || managed) refresh(); else $('signin').hidden = false;
+setInterval(() => { if (!$('report').hidden) refresh(); }, 2000);
