@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>liveConnect for hotels</title>
+<meta name="claude:search" content="One-page website for liveConnect, a service that connects hotel guests to a real person on the staff. Explains how it works, what staff and owners see, the price and common questions. Black and white with a night skyline and real app screens. Also: landing page, product site.">
+<meta name="description" content="A guest scans a code and reaches a real person. If nobody answers, liveConnect asks the next one. $20 a month per hotel.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="site/logo.svg">
+<style>
+/* The same look as the app: black, white, Onest, one city. */
+@font-face { font-family: Onest; src: url(site/onest-latin.woff2) format("woff2"); font-weight: 100 900; font-display: swap; }
+* { box-sizing: border-box; min-width: 0; }
+html { scroll-behavior: smooth; }
+body { margin: 0; color-scheme: light; background: #fff; color: #000; font: 17px/1.55 Onest, system-ui, sans-serif; overflow-x: clip; -webkit-text-size-adjust: 100%; }
+h1, h2, h3, p, ul, dl, dd, figure { margin: 0; padding: 0; }
+h1 { font-size: clamp(36px, 5.4vw, 60px); line-height: 1.04; font-weight: 650; letter-spacing: -.03em; text-wrap: balance; }
+h2 { font-size: clamp(28px, 3.6vw, 42px); line-height: 1.1; font-weight: 650; letter-spacing: -.025em; text-wrap: balance; }
+h3 { font-size: 19px; line-height: 1.3; font-weight: 650; }
+p { max-width: 62ch; text-wrap: pretty; }
+img { display: block; max-width: 100%; height: auto; }
+a { color: inherit; }
+.band { padding: clamp(56px, 8vw, 112px) max(20px, calc((100% - 1160px) / 2)); }
+.soft { color: #5c5c5c; }
+.button { display: inline-flex; align-items: center; min-height: 50px; padding: 0 22px; border-radius: 12px; background: #000; color: #fff; font-weight: 600; text-decoration: none; }
+.button:hover { background: #333; }
+:focus-visible { outline: 3px solid #8a8a8a; outline-offset: 3px; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+</style>
+</head>
+<body>
+
+<style>
+#top { display: flex; align-items: center; gap: 26px; padding: 16px max(20px, calc((100% - 1160px) / 2)); }
+#top strong { display: flex; align-items: center; gap: 10px; margin-right: auto; font-size: 18px; }
+#top a { font-size: 16px; font-weight: 600; text-decoration: none; padding: 8px 0; }
+#top a:hover { text-decoration: underline; text-underline-offset: 5px; }
+@media (max-width: 640px) { #top { gap: 18px; } #top .far { display: none; } }
+#hero { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 48px; align-items: center; padding-block: 64px 0; background: #04101d url(site/night.webp) center 62% / cover; color: #fff; overflow: hidden; }
+#hero::before { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(0, 6, 14, .82), rgba(0, 6, 14, .25)); }
+#hero > * { position: relative; }
+#hero div { padding-bottom: 64px; }
+#hero p { margin: 22px 0 30px; font-size: 20px; line-height: 1.5; max-width: 34ch; }
+#hero .button { background: #fff; color: #000; }
+#hero .button:hover { background: #e6e6e6; }
+#hero small { display: block; margin-top: 16px; font-size: 15px; }
+.phone { border: 9px solid #000; border-radius: 40px; overflow: hidden; background: #000; box-shadow: 0 0 0 1.5px #555; }
+.phone img { width: 100%; border-radius: 31px; }
+#hero .phone { align-self: end; margin-bottom: -70px; }
+@media (max-width: 780px) {
+  #hero { grid-template-columns: minmax(0, 1fr); gap: 0; padding-top: 48px; }
+  #hero::before { background: rgba(0, 6, 14, .66); }
+  #hero div { padding-bottom: 40px; }
+  #hero .phone { width: min(290px, 80%); justify-self: center; margin-bottom: -190px; }
+}
+</style>
+<header id="top">
+  <strong><img src="site/logo.svg" alt="" width="32" height="32">liveConnect</strong>
+  <a href="#how" class="far">How it works</a><a href="#price">Price</a><a href="#contact">Contact</a>
+</header>
+<main>
+<section id="hero" class="band">
+  <div>
+    <h1>We stop bad reviews before they happen</h1>
+    <p>A guest scans a code and reaches a real person at your hotel. If the first one does not answer, liveConnect asks the next.</p>
+    <a class="button" href="#contact">Book a demo</a>
+    <small>$20 a month for the whole hotel. No app for your guests.</small>
+  </div>
+  <figure class="phone"><img src="site/wait.webp" width="640" height="1247" alt="Guest's phone: the front desk could not answer, guest relations is being asked now, the duty manager is next"></figure>
+</section>
+
+<style>
+#why { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 32px 72px; }
+#why p + p { margin-top: 16px; }
+@media (max-width: 780px) { #why { grid-template-columns: minmax(0, 1fr); } }
+</style>
+<section id="why" class="band">
+  <h2>It is midnight, the air conditioning stops, and nobody picks up</h2>
+  <div>
+    <p>The front desk is busy with someone else. The guest cannot tell if anyone is coming. You hear about it a week later, in a review.</p>
+    <p>A guest who talks to a real person, and hears when it will be fixed, has a reason to tell you instead of the internet.</p>
+  </div>
+</section>
+
+<style>
+#how { background: #f0f0f0; }
+#how ul { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 40px clamp(24px, 5vw, 64px); margin-top: 48px; list-style: none; }
+#how h3 { margin: 26px 0 6px; }
+#how .phone { max-width: 300px; aspect-ratio: 300 / 500; }
+#how .low img { height: 100%; object-fit: cover; object-position: bottom; }
+#how .high img { height: 100%; object-fit: cover; object-position: top; }
+@media (max-width: 640px) { #how ul { grid-template-columns: minmax(0, 1fr); gap: 56px; } }
+</style>
+<section id="how" class="band">
+  <h2>What your guest does</h2>
+  <ul>
+    <li><figure class="phone high"><img src="site/ask.webp" width="640" height="1247" alt="The help page with topics such as airport transfer, check-in and a problem with my room"></figure>
+      <h3>Scans a code and picks a topic</h3><p>Put the code in the room, at the desk or on your website. It opens in the browser of any phone. No account.</p></li>
+    <li><figure class="phone high"><img src="site/wait.webp" width="640" height="1247" alt="The waiting page shows who is being asked and who is next"></figure>
+      <h3>Sees who is being asked</h3><p>Front desk, then guest relations, then the duty manager. You choose the people and the waiting times.</p></li>
+    <li><figure class="phone low"><img src="site/chat.webp" width="640" height="1247" alt="A chat where Wayan promises a technician in about five minutes and the guest is relieved"></figure>
+      <h3>Talks to a real person</h3><p>By chat, voice or video. Their phone stays in their hand, and your answer arrives while it still matters.</p></li>
+  </ul>
+</section>
+
+<style>
+.screen { border: 1px solid #dcdcdc; border-radius: 16px; overflow: hidden; }
+.screen img { width: 100%; }
+#staff > .screen, #owner > .screen { margin-top: 40px; }
+.three { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 28px clamp(24px, 4vw, 56px); margin-top: 36px; list-style: none; }
+.three h3 { margin-bottom: 4px; }
+@media (max-width: 780px) { .three { grid-template-columns: minmax(0, 1fr); } .screen img { width: auto; max-width: none; height: 380px; } }
+</style>
+<section id="staff" class="band">
+  <h2>What your staff do: press Accept</h2>
+  <figure class="screen"><img src="site/desk.webp" width="1500" height="705" alt="Staff screen with one guest waiting and the buttons Accept, Hold for me and Decline"></figure>
+  <ul class="three">
+    <li><h3>Their own phone rings</h3><p>Like a call, until someone accepts. It works even when liveConnect is closed.</p></li>
+    <li><h3>Busy? Hold for me</h3><p>The guest is told who will help them and that they are next in line.</p></li>
+    <li><h3>Need a colleague? Escalate</h3><p>A private note goes with the guest, so nobody has to explain the problem twice.</p></li>
+  </ul>
+</section>
+
+<style>
+#owner { background: #000; color: #fff; }
+#owner > p { margin-top: 18px; color: #d0d0d0; }
+#owner .screen { border: 0; }
+#owner figcaption { padding: 12px 20px; background: #1c1c1c; color: #d0d0d0; font-size: 14px; }
+</style>
+<section id="owner" class="band">
+  <h2>What you see: the problem behind the problems</h2>
+  <p>Conversations are kept as text and compared for you, by topic, day and time. You find out that the hot water fails on Monday mornings, and you can read the conversations that say so.</p>
+  <figure class="screen"><img src="site/insights.webp" width="1500" height="786" alt="Insights: hot water peaks on Monday, guests ask for a cooking class, nobody answers most often at night"><figcaption>Example from a made-up hotel.</figcaption></figure>
+  <ul class="three">
+    <li><h3>Every missed guest</h3><p>Who asked, how long they waited, and who did not answer.</p></li>
+    <li><h3>Promises that are kept</h3><p>Follow-ups and scheduled calls stay on the list until they are done.</p></li>
+    <li><h3>Your people, your rules</h3><p>Everyone signs in as owner, manager or staff. A log shows who did what.</p></li>
+  </ul>
+</section>
+
+<style>
+#words p { margin-top: 18px; }
+#words ul { display: flex; flex-wrap: wrap; gap: 6px clamp(20px, 3.4vw, 44px); margin-top: 36px; list-style: none; font-size: clamp(24px, 3.5vw, 42px); font-weight: 600; letter-spacing: -.02em; line-height: 1.3; }
+</style>
+<section id="words" class="band">
+  <h2>In your language, and in your guest’s</h2>
+  <p>You choose the language of the hotel. Each guest can switch to their own. When one person is on a computer with Chrome or Edge, liveConnect can also translate the conversation as it happens.</p>
+  <ul>
+    <li lang="en">English</li><li lang="id">Bahasa Indonesia</li><li lang="es">Español</li><li lang="fr">Français</li><li lang="de">Deutsch</li><li lang="tr">Türkçe</li><li lang="ru">Русский</li><li lang="zh">中文</li><li lang="sw">Kiswahili</li>
+  </ul>
+</section>
+
+<style>
+#price { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 32px 72px; align-items: center; background: #f0f0f0; }
+#price b { display: block; margin-top: 20px; font-size: clamp(84px, 13vw, 156px); line-height: .95; font-weight: 650; letter-spacing: -.05em; }
+#price ul { list-style: none; border-top: 1px solid #000; }
+#price li { padding: 13px 0; border-bottom: 1px solid #c4c4c4; }
+@media (max-width: 780px) { #price { grid-template-columns: minmax(0, 1fr); } }
+</style>
+<section id="price" class="band">
+  <div><h2>One price for the whole hotel</h2><b>$20</b><p>a month. Not per person, not per call.</p></div>
+  <ul>
+    <li>All your staff, on their phones and computers</li><li>Chat, voice, video and screen sharing</li><li>A code for your rooms and a button for your website</li><li>Follow-ups and scheduled calls</li><li>Conversations, insights and the log</li><li>All nine languages</li>
+  </ul>
+</section>
+
+<style>
+#ask dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 36px 72px; margin-top: 44px; }
+#ask dt { font-size: 19px; font-weight: 650; }
+#ask dd { margin-top: 6px; max-width: 56ch; }
+@media (max-width: 780px) { #ask dl { grid-template-columns: minmax(0, 1fr); } }
+</style>
+<section id="ask" class="band">
+  <h2>Questions hotels ask</h2>
+  <dl>
+    <div><dt>Is this a chatbot?</dt><dd>No. Your guest always talks to one of your own people.</dd></div>
+    <div><dt>What if nobody answers at all?</dt><dd>After four minutes the guest is told honestly and can try again. You see it on your Activity page.</dd></div>
+    <div><dt>Do you record the calls?</dt><dd>No sound or video is saved. The chat and the captions are kept as text for 12 months, then deleted. Live captions use the speech service of Google or Microsoft, and anyone can switch them off. Guests agree to this before they ask for help.</dd></div>
+    <div><dt>Do we need new equipment?</dt><dd>No. It runs in the browser of the phones and computers you have. Guests and staff need an internet connection.</dd></div>
+    <div><dt>Why not WhatsApp?</dt><dd>A WhatsApp message waits until somebody notices it. liveConnect rings the next person when the first is busy, and shows you who was missed.</dd></div>
+    <div><dt>Is it for emergencies?</dt><dd>No. In an emergency, guests should call the local emergency number.</dd></div>
+  </dl>
+</section>
+</main>
+
+<style>
+#contact { background: #04101d url(site/night.webp) center 75% / cover; color: #fff; box-shadow: inset 0 0 0 100vmax rgba(0, 6, 14, .6); }
+#contact p { margin: 18px 0 28px; font-size: 19px; }
+#contact .button { background: #fff; color: #000; }
+#contact small { display: block; margin-top: 64px; font-size: 14px; }
+#mail { overflow-wrap: anywhere; }
+</style>
+<footer id="contact" class="band">
+  <h2>See it ring at your own front desk</h2>
+  <p>Write to us with your hotel’s name. In the demo, you scan the code and your own phone is the guest’s.</p>
+  <a id="mail" class="button"></a>
+  <small>liveConnect is built by William Mahunda. City photo by Robert Bock.</small>
+</footer>
+<script>
+{
+  // The one thing to fill in: the address hotels should write to.
+  const EMAIL = '';
+  const mail = document.getElementById('mail');
+  mail.textContent = EMAIL || 'Your contact email goes here';
+  if (EMAIL) mail.href = `mailto:${EMAIL}?subject=${encodeURIComponent('liveConnect demo')}`;
+}
+</script>
+</body>
+</html>
