@@ -12,6 +12,7 @@ import { linkState } from './reach.js';
 import { createNotifier } from './notify.js';
 import { getCertificate } from './tls.js';
 import { listInterfaces } from './net-utils.js';
+import { startRelay } from './relay.js';
 import { startTunnel, INSTALL_HELP } from './tunnel.js';
 import { findTailscale, startFunnel } from './tailscale.js';
 
@@ -29,11 +30,9 @@ const { values: args } = parseArgs({
 });
 
 // STUN tells a browser its public address so two networks can connect directly.
-// TURN relays the call when a strict network blocks that. Set it with variables.
+// When they refuse, a relay passes the call on. See relay.js.
 const iceServers = [{ urls: ['stun:stun.cloudflare.com:3478', 'stun:stun.l.google.com:19302'] }];
-if (process.env.TURN_URL) {
-  iceServers.push({ urls: process.env.TURN_URL, username: process.env.TURN_USERNAME || '', credential: process.env.TURN_CREDENTIAL || '' });
-}
+const relay = await startRelay(iceServers);
 
 const org = JSON.parse(fs.readFileSync(args.config, 'utf8'));
 const notify = createNotifier();
@@ -71,6 +70,7 @@ async function showLinks(customerUrl, note, online = false, problem = '') {
   console.log(app.accounts.managed() ? '             Everyone signs in with their own email and password.\n' : `             PIN ${ADMIN_PIN}, for the demo. Create your owner account on http://localhost:${port}/manage\n`);
   console.log(`  ACTIVITY : http://localhost:${port}/activity\n             Every ring, how long it took and who answered. Silent.\n`);
   if (online) console.log(`  STAFF APP: ${new URL(customerUrl).origin}/app\n             For staff phones. Get the code from the admin page.\n`);
+  if (relay === 'off') console.log('  Relay : off. Voice and video can fail between some networks, often in another country. Chat works. See "Strict networks" in docs/GUIDE.md.\n');
   if (org.escalation) console.log(`  Escalation : email ${notify.hasEmail ? 'on' : 'off'}, Slack ${notify.hasSlack ? 'on' : 'off'}. Set them up in .env, see docs/GUIDE.md.\n`);
   console.log(await QRCode.toString(customerUrl, { type: 'terminal', small: true }));
 }

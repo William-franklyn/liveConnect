@@ -737,5 +737,9 @@
  "Sign in": "登录",
  "My calls": "我的通话",
  "Set up this company": "设置此公司",
- "Menu": "菜单"
+ "Menu": "菜单",
+ "Your browser blocked it. Press the icon beside the address, allow the microphone and camera, then try again.": "浏览器阻止了访问。请点按地址旁边的图标，允许使用麦克风和摄像头，然后重试。",
+ "This app’s built-in browser cannot use your microphone or camera. Open the same link in Chrome or Safari. Chat still works.": "此应用内置的浏览器无法使用您的麦克风或摄像头。请在 Chrome 或 Safari 中打开同一链接。聊天仍可使用。",
+ "Another app is using it. Close that app and try again.": "另一个应用正在使用它。请关闭该应用后重试。",
+ "Your two networks cannot reach each other, so voice and video do not work in this call. Chat still works.": "你们的两个网络无法互相连接，因此本次通话无法使用语音和视频。聊天仍可使用。"
 }

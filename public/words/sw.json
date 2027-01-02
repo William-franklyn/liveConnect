@@ -737,5 +737,9 @@
  "Sign in": "Ingia",
  "My calls": "Simu zangu",
  "Set up this company": "Weka kampuni hii",
- "Menu": "Menyu"
+ "Menu": "Menyu",
+ "Your browser blocked it. Press the icon beside the address, allow the microphone and camera, then try again.": "Kivinjari chako kimezuia. Bonyeza alama iliyo kando ya anwani, ruhusu maikrofoni na kamera, kisha ujaribu tena.",
+ "This app’s built-in browser cannot use your microphone or camera. Open the same link in Chrome or Safari. Chat still works.": "Kivinjari cha ndani ya programu hii hakiwezi kutumia maikrofoni au kamera yako. Fungua kiungo hichohicho kwenye Chrome au Safari. Gumzo bado linafanya kazi.",
+ "Another app is using it. Close that app and try again.": "Programu nyingine inaitumia. Ifunge kisha ujaribu tena.",
+ "Your two networks cannot reach each other, so voice and video do not work in this call. Chat still works.": "Mitandao yenu miwili haiwezi kufikiana, kwa hiyo sauti na video hazifanyi kazi kwenye simu hii. Gumzo bado linafanya kazi."
 }

@@ -737,5 +737,9 @@
  "Sign in": "Giriş yap",
  "My calls": "Görüşmelerim",
  "Set up this company": "Bu şirketi ayarla",
- "Menu": "Menü"
+ "Menu": "Menü",
+ "Your browser blocked it. Press the icon beside the address, allow the microphone and camera, then try again.": "Tarayıcınız bunu engelledi. Adresin yanındaki simgeye basın, mikrofon ve kameraya izin verin, sonra yeniden deneyin.",
+ "This app’s built-in browser cannot use your microphone or camera. Open the same link in Chrome or Safari. Chat still works.": "Bu uygulamanın içindeki tarayıcı mikrofonunuzu veya kameranızı kullanamıyor. Aynı bağlantıyı Chrome veya Safari’de açın. Yazışma çalışmaya devam ediyor.",
+ "Another app is using it. Close that app and try again.": "Başka bir uygulama bunu kullanıyor. O uygulamayı kapatıp yeniden deneyin.",
+ "Your two networks cannot reach each other, so voice and video do not work in this call. Chat still works.": "İki ağ birbirine ulaşamıyor, bu yüzden bu görüşmede ses ve görüntü çalışmıyor. Yazışma çalışmaya devam ediyor."
 }

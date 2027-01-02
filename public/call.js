@@ -32,6 +32,11 @@ const WHY_NOT = {
   'language-not-supported': 'The speech service does not know this language.',
 };
 
+// Links opened inside Instagram, Facebook and similar apps use a small browser
+// that often has no microphone or camera.
+const INSIDE_APP = /FBAN|FBAV|Instagram|WhatsApp|Line\/|MicroMessenger|TikTok|musical_ly|Snapchat|LinkedInApp|; wv\)/.test(navigator.userAgent);
+const WRONG_BROWSER = 'This app’s built-in browser cannot use your microphone or camera. Open the same link in Chrome or Safari. Chat still works.';
+
 export class Call {
   constructor({ isStaff, send }) {
     this.isStaff = isStaff;
@@ -184,6 +189,7 @@ export class Call {
     $('chat-log').replaceChildren();
     $('chat-empty').hidden = false;
     this.connectedAt = null;
+    this.reached = false;
     this.lastFrom = null;
     this.unread = 0;
     this.openChat(matchMedia('(min-width: 900px)').matches);
@@ -208,6 +214,8 @@ export class Call {
 
   stop() {
     this.running = false;
+    clearTimeout(this.late);
+    this.late = null;
     this.captions = this.languages = null;
     this.interpreter.stop();
     $('lang-bar').hidden = true;
@@ -225,6 +233,9 @@ export class Call {
   // The other person changed: someone else took over. My chat, microphone and
   // camera stay as they are, only the connection is made again.
   swap(name) {
+    clearTimeout(this.late); // a new person, a new network
+    this.late = null;
+    this.reached = false;
     this.pc?.close();
     this.pc = null;
     this.sid = null;
@@ -297,6 +308,12 @@ export class Call {
     this.sid = sid;
     this.early = [];
     const pc = (this.pc = new RTCPeerConnection({ iceServers: this.iceServers }));
+    // Two networks that refuse each other can stay on "Connecting" forever. Say
+    // it once, and keep trying quietly.
+    if (!this.reached) this.late ??= setTimeout(() => {
+      this.status('Voice is retrying. Chat works');
+      this.addChat('Your two networks cannot reach each other, so voice and video do not work in this call. Chat still works.', 'notice');
+    }, 25_000);
     pc.onicecandidate = (e) => { if (e.candidate) this.send({ type: 'signal', data: { sid, candidate: e.candidate } }); };
     pc.ontrack = (e) => {
       const el = [$('remote-audio'), $('remote-cam'), $('remote-screen'), $('remote-sound')][pc.getTransceivers().indexOf(e.transceiver)];
@@ -306,7 +323,7 @@ export class Call {
     };
     pc.onconnectionstatechange = () => {
       if (pc !== this.pc) return;
-      if (pc.connectionState === 'connected') { this.connectedAt ??= Date.now(); this.status('Connected'); this.tellMedia(); }
+      if (pc.connectionState === 'connected') { clearTimeout(this.late); this.reached = true; this.connectedAt ??= Date.now(); this.status('Connected'); this.tellMedia(); }
       if (pc.connectionState === 'disconnected') this.status('Weak connection, recovering');
       if (pc.connectionState === 'failed') {
         this.status('Voice is retrying. Chat works');
@@ -338,9 +355,10 @@ export class Call {
       if (lane === 'screen') await this.shareSound(stream.getAudioTracks()[0]);
     } catch (err) {
       const why = {
-        NotAllowedError: 'Permission was not given, so nothing was shared.',
+        NotAllowedError: lane === 'screen' ? 'Permission was not given, so nothing was shared.' : INSIDE_APP ? WRONG_BROWSER : 'Your browser blocked it. Press the icon beside the address, allow the microphone and camera, then try again.',
+        NotReadableError: 'Another app is using it. Close that app and try again.',
         NotFoundError: 'No device was found for that.',
-        Insecure: 'Your browser needs the secure (https) link for this. Chat still works.',
+        Insecure: window.isSecureContext ? WRONG_BROWSER : 'Your browser needs the secure (https) link for this. Chat still works.',
       };
       this.addChat(why[err.name] || 'That could not be turned on.', 'notice');
     } finally {

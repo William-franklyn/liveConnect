@@ -737,5 +737,9 @@
  "Sign in": "Iniciar sesión",
  "My calls": "Mis llamadas",
  "Set up this company": "Configurar esta empresa",
- "Menu": "Menú"
+ "Menu": "Menú",
+ "Your browser blocked it. Press the icon beside the address, allow the microphone and camera, then try again.": "Tu navegador lo bloqueó. Pulsa el icono junto a la dirección, permite el micrófono y la cámara e inténtalo de nuevo.",
+ "This app’s built-in browser cannot use your microphone or camera. Open the same link in Chrome or Safari. Chat still works.": "El navegador integrado de esta app no puede usar tu micrófono ni tu cámara. Abre el mismo enlace en Chrome o Safari. El chat sigue funcionando.",
+ "Another app is using it. Close that app and try again.": "Otra aplicación lo está usando. Ciérrala e inténtalo de nuevo.",
+ "Your two networks cannot reach each other, so voice and video do not work in this call. Chat still works.": "Vuestras dos redes no pueden conectarse entre sí, así que la voz y el vídeo no funcionan en esta llamada. El chat sigue funcionando."
 }

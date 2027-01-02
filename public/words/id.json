@@ -737,5 +737,9 @@
  "Sign in": "Masuk",
  "My calls": "Panggilan saya",
  "Set up this company": "Siapkan perusahaan ini",
- "Menu": "Menu"
+ "Menu": "Menu",
+ "Your browser blocked it. Press the icon beside the address, allow the microphone and camera, then try again.": "Browser Anda memblokirnya. Tekan ikon di samping alamat, izinkan mikrofon dan kamera, lalu coba lagi.",
+ "This app’s built-in browser cannot use your microphone or camera. Open the same link in Chrome or Safari. Chat still works.": "Browser bawaan aplikasi ini tidak dapat memakai mikrofon atau kamera Anda. Buka tautan yang sama di Chrome atau Safari. Chat tetap berfungsi.",
+ "Another app is using it. Close that app and try again.": "Aplikasi lain sedang memakainya. Tutup aplikasi itu lalu coba lagi.",
+ "Your two networks cannot reach each other, so voice and video do not work in this call. Chat still works.": "Kedua jaringan Anda tidak dapat saling terhubung, jadi suara dan video tidak berfungsi dalam panggilan ini. Chat tetap berfungsi."
 }

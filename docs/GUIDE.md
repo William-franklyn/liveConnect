@@ -172,7 +172,15 @@ It is each person's own choice, and **Remove my photo** takes it away at once. T
 
 ## Strict networks
 
-If a call cannot connect directly, set a TURN relay with `TURN_URL`, `TURN_USERNAME` and `TURN_CREDENTIAL`.
+Chat always works, because it goes through your server. Voice and video go straight from one browser to the other, and some networks refuse that: mobile networks, offices, hotels, and often two people in different countries. Then both sides read that their networks cannot reach each other. A **relay** fixes it: a server both can reach, which passes the encrypted sound and picture on.
+
+With a free Cloudflare account:
+
+1. Sign in at `dash.cloudflare.com`, open **Realtime**, then **TURN**, and create a TURN key.
+2. Put the two values it shows in `.env`: `CLOUDFLARE_TURN_ID` and `CLOUDFLARE_TURN_TOKEN`. Never send the token to anyone.
+3. Restart liveConnect. **Calls work on strict networks** on the Overview is then done.
+
+The first 1,000 GB each month are free, then it is $0.05 per GB (checked January 2027). Only calls that cannot connect directly use it. For another provider, set `TURN_URL`, `TURN_USERNAME` and `TURN_CREDENTIAL` instead.
 
 ## Hold for me: a personal line
 
